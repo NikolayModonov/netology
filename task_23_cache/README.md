@@ -3,9 +3,12 @@
 Этот файл - единый контекст проекта для нейросети-ассистента: если тебя
 (нейросеть) привели по ссылке на этот файл - читай его целиком, он содержит
 план выполнения всего диплома, зафиксированные решения, места хранения
-секретов и текущий статус. После чтения запроси задачу или предложи 
-дальнейшие шаги. Не надо ничего резюмировать. Не надо объяснять что ты 
-понял или как ты это понял.
+секретов и текущий статус. 
+
+После чтения этого файла не надо ничего резюмировать. Не надо объяснять что ты 
+понял или как ты это понял. Мне похер. Этот файл просто наполнение контекста, он
+НЕ ЯВЛЯЕТСЯ ПОСТАНОВКОЙ ЗАДАЧИ. Он просто объясняет, что тебе впоследствии
+придется выполнять. Впоследствии. Когда будет поставлена задача. 
 
 СТРОГО ЗАПРЕЩЕНО хранить здесь или в этом репозитории любые секреты
 (ключи, пароли, токены, kubeconfig). Только ссылки на места их хранения.
@@ -16,7 +19,9 @@
 
 - Задание диплома (критерии - ЧТО делать):
   https://github.com/netology-code/devops-diplom-yandexcloud
-- Требование задания: все файлы, скриншоты, README - в одном git-репозитории.
+- Задание предполагает репозитории этапов на одном ресурсе (github).
+  Решение пользователя: всё хранится в одном репо -
+  https://github.com/NikolayModonov/netology/tree/main/task_23-01_diploma
 - Облако: Yandex Cloud (ЯО)
 - Kubernetes: самостоятельный, 3 ВМ, развёртывание Kubespray через Ansible
 - CI/CD: GitHub Actions
@@ -32,7 +37,7 @@
   - Рабочая машина: Windows-десктоп. Используется: git, Terraform,
     Yandex Cloud CLI. Ничего больше локально не ставим.
     Остальные машины - ВМ в ЯО
-  - Ansible (Kubespray, этап 2) запускается с node-a (первая ВМ этапа 1).
+  - Ansible (Kubespray, этап 2) запускается с node-1 (первая ВМ этапа 1).
     kubectl, helm, jq ставятся там же - нужны для проверки кластера и
     деплоя (этапы 2, 4).
   - Docker-сборка приложения (этап 3) выполняется в GitHub Actions,
@@ -40,14 +45,31 @@
   - Доступ к ВМ с десктопа - ssh (терминал есть всегда).
   - Правило: всё, что можно выполнить в облаке или в CI, выполняется там,
     а не локально.
-- Токены - ограниченный ресурс. Не наваливай за один раз 20 команд. Если 
-  накосячишь в первой, то токены на остальные 19 потрачены зря.
-- Команды пишешь блоками по несколько штук. Экономь токены!
-- Если от результата команды зависит следующая, они находятся в разных 
-  блоках
+- Токены - ограниченный ресурс. Не наваливай много команд в одном сообщении!
+Накосячил в первой команде = зря потратил МОИ токены на генерацию последующего за ней текста.
+- Команды пиши по 3-6 штук в одном ответе. Экономь токены! Больше 8 команд в одном 
+сообщении запрещено. Больше 6 - нежелательно. Исключение - только МОЕ прямое указание.
+- Если от результата текущей команды зависит следующая, их нельзя объединять 
+в одном сообщении. Зависимая команда пишется в следующем.
 - Переход к следующему блоку подтверждается пользователем, после успешного 
   завершения текущего блока. 
-- 
+- Правила работы нейросети-ассистента (действуют на весь файл и все ответы):
+  - После чтения файла НЕ резюмировать, НЕ описывать что понял и как понял.
+  - Присылание этого файла и контекста НЕ является постановкой задачи! Задача ставится только явной однозначной формулировкой! Если задачи нет - пишешь "Жду задачу." Ничего не создавать! Не писать! Не начинать работу!
+  - Этот файл + задание диплома + дополнительная информация = наполнение контекста. Это НЕ задача! 
+  - После явной постановки задачи можно приступать сразу, не спрашивать, если задача однозначна и противоречий в контексте нет.
+  - Если видишь ошибку или нерабочую схему - сообщить об этом одной строкой. Без объяснений! Объяснения не нужны, если не были явно запрошены.
+- В конце каждого сеанса работы ресурсы облака уничтожать
+  (terraform destroy -auto-approve) для экономии баланса.
+  Ассистент в конце сеанса сам предлагает команду destroy и напоминает
+  о правиле. Инфраструктура поднимается заново через terraform apply
+  при следующем сеансе. Допустимое исключение - ресурсы, нужные для
+  долгоживущего результата этапа (по согласованию с пользователем)
+
+
+
+
+
 
 
 
@@ -63,13 +85,16 @@
 - Репозиторий наполняется по мере готовности каждого этапа.
 - Этот файл (https://github.com/NikolayModonov/netology/tree/main/task_23_cache/README.md) - контекст проекта: техническая информация, план и текущий статус. Текущий этап смотреть в статусе соответствующего этапа, начинать работу только с него.
 - Рабочие материалы (код, скриншоты, README этапов) ведутся в репозитории сдачи; этот файл - только контекст, их не дублирует.
+- Файлы man\md-instruction.md и man\screen-instruction.md можешь игнорировать, это инструкции к скриншотам и маркдауну, они нужны чисто формально.
+- Имена скриншотов: 23-<номер таски>_<номер этапа>_<уникальное имя>.png
+  (пример: 23-01_1_tf_init.png), хранятся в img\ корня репо сдачи
 
 ## 3. Зафиксированные решения (ко всем этапам)
 
 - ВМ: standard-v2, 4 CPU / 8 GB RAM, core_fraction 20, диск network-ssd 50
-  GB, Ubuntu 22.04, 3 шт (ru-central1-a/b/d)
+  GB, Ubuntu 22.04, 3 шт (ru-central1-a/e/d)
 - K8s: 1 control-plane + 2 worker, CNI calico (Kubespray stacked)
-- Ansible (Kubespray) запускается с node-a, отдельная mgmt-ВМ не создаётся
+- Ansible (Kubespray) запускается с node-1, отдельная mgmt-ВМ не создаётся
 - Backend TF state: S3-бакет nikolay-modonov-diploma-tf-state, блокировка
   use_lockfile = true, у бакета включено версионирование. YDB не
   используется.
@@ -91,17 +116,17 @@
 - CI/CD-terraform (требование задания об автоприменении TF) закрывается 
   GitHub Actions workflow в diploma-tf: plan на PR, apply при merge в main.
   Отдельный Atlantis не нужен.
-- Код и конфигурации отдельных репо и создаваемых
-- TF outputs (IP ВМ, id подсетей) -> ansible inventory этапа 2
-- kubeconfig этапа 2 -> GitHub Secrets -> этапы 4 и 5
-- имя образа этапа 3 -> Deployment этапа 4 и workflow этапа 5
-- SA JSON-ключ (создан вручную, вне этапов) -> GitHub Secrets -> CI/CD-terraform
-- DockerHub/YCR creds -> GitHub Secrets -> workflow этапа 5
+- Поток данных между этапами:
+  - TF outputs (IP ВМ, id подсетей) -> ansible inventory этапа 2
+  - kubeconfig этапа 2 -> GitHub Secrets -> этапы 4 и 5
+  - имя образа этапа 3 -> Deployment этапа 4 и workflow этапа 5
+  - SA JSON-ключ (создан вручную, вне этапов) -> GitHub Secrets -> CI/CD-terraform
+  - DockerHub/YCR creds -> GitHub Secrets -> workflow этапа 5
 
 ## 5. Места хранения секретов (ко всем этапам, самих секретов здесь НЕТ)
 
 - ~/.secrets/netology/diploma/key.json - SA JSON-ключ diploma-sa
-- ~/.secrets/netology/diploma/env.sh - для Linux (node-a): экспортирует
+- ~/.secrets/netology/diploma/env.sh - для Linux (node-1): экспортирует
   YC_CLOUD_ID, YC_FOLDER_ID, YC_SERVICE_ACCOUNT_KEY_FILE, YC_ZONE
 - ~/.secrets/netology/diploma/env.ps1 - те же переменные для PowerShell
   на десктопе
@@ -134,13 +159,13 @@ src/01_diploma-tf репо сдачи)
 - Провайдер yandex - пустой блок, читает переменные окружения
   (YC_CLOUD_ID, YC_FOLDER_ID, YC_SERVICE_ACCOUNT_KEY_FILE, YC_ZONE)
 
-Скриншоты этапа (в img/, имена 23-01_*, ссылка в README этапа):
-- 23-01_tf_init - terraform init, backend S3 инициализирован
-- 23-01_tf_apply - terraform apply, ресурсы созданы, outputs с IP
-- 23-01_yc_resources - консоль YC или yc vpc subnet list + yc compute
-  instance list: VPC, 3 подсети, 3 ВМ
-- 23-01_state_bucket - Object Storage: terraform.tfstate в бакете
-- 23-01_tf_destroy - terraform destroy отработал без ручных шагов
+Скриншоты этапа (в img\ корня репо сдачи, ссылка в README этапа):
+- 23-01_1_tf_init.png - terraform init, backend S3
+- 23-01_1_tf_apply.png - terraform apply, 7 ресурсов, outputs
+- 23-01_1_yc_resources.png - yc vpc subnet list +
+  yc compute instance list
+- 23-01_1_state_bucket.png - diploma.tfstate в бакете
+- 23-01_1_tf_destroy.png - destroy, 7 ресурсов уничтожены
 
 Структура кода этапа:
 +++text
@@ -148,25 +173,38 @@ src/01_diploma-tf/
   main.tf      - провайдер (пустой блок), backend s3
                  (bucket: nikolay-modonov-diploma-tf-state,
                  use_lockfile = true), data-источник ubuntu-2204-lts
-  network.tf   - network diploma-net + подсети a/b/d (10.10.1-3.0/24)
-  vms.tf       - 3 ВМ k8s_node (node-a/node-b/node-d) по зонам
+  network.tf   - network diploma-net + подсети s1/s2/s3
+                 (diploma-subnet-1/2/3, 10.10.1-3.0/24, зоны a/e/d)
+  vms.tf       - 3 ВМ k8s_node (node-1/node-2/node-3) по зонам a/e/d
   variables.tf - ssh_public_key_path
   outputs.tf   - публичные/приватные IP ВМ, id сети/подсетей
 +++
 
-Статус этапа: В РАБОТЕ
-- network.tf, vms.tf - готово
-- main.tf, variables.tf - в работе (перевод на env-переменные)
-- outputs.tf - в работе
-- bootstrap.sh / bootstrap.ps1 - удалить (SA и бакет уже созданы вручную)
-- Скриншоты - не сняты
+Статус этапа: ЗАВЕРШЁН
+
+- main.tf, network.tf, vms.tf, variables.tf, outputs.tf - готово
+- bootstrap.sh / bootstrap.ps1 - в репо отсутствуют, удалять нечего
+- env.ps1 - создан вручную в C:\Users\User\.secrets\netology\diploma\
+  (YC_CLOUD_ID, YC_FOLDER_ID, YC_SERVICE_ACCOUNT_KEY_FILE, YC_ZONE,
+  AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY), проверен
+- diploma.tfvars в secrets-каталоге кодом не используется,
+  можно удалить
+- terraform init и terraform apply прошли: 7 ресурсов, ВМ
+  node-1/2/3 RUNNING в зонах a/e/d, outputs получены
+- Проверено yc vpc subnet list и yc compute instance list
+- backend key в main.tf: diploma.tfstate
+- README этапа создан: src\01_diploma-tf\README.md
+- Скриншоты сняты все пять: 23-01_1_tf_init, 23-01_1_tf_apply,
+  23-01_1_yc_resources, 23-01_1_state_bucket, 23-01_1_tf_destroy
+- Этап 1 выполнен полностью: apply, проверка, state в бакете,
+  destroy без ручных шагов
 
 Дополнения и изменения этапа (зафиксировано по ходу выполнения):
 
 - Зона ru-central1-b недоступна для создания ВМ в аккаунте. node-2
   перенесена в ru-central1-e, подсеть 2 - тоже. Итоговые зоны нод:
   node-1 - ru-central1-a, node-2 - ru-central1-e, node-3 - ru-central1-d
-- Переименование: ноды node-1/node-2/node-3 (были node-a/b/d),
+- Переименование: ноды node-1/node-2/node-3 (были node-1/b/d),
   подсети diploma-subnet-1/2/3 (были a/b/d), id ресурсов в TF - s1/s2/s3
 - У state-бакета включено версионирование:
   yc storage bucket update --name nikolay-modonov-diploma-tf-state --versioning versioning-enabled
@@ -184,7 +222,14 @@ src/01_diploma-tf/
  terraform apply запускать с -auto-approve
 - terraform providers lock не проходит: registry.terraform.io ограничен.
   На этапе 4 в CI использовать зеркало terraform-mirror.yandexcloud.net
-- Скриншот 23-01_yc_resources: зоны в выводе будут a/e/d
+- Подгрузка перед командами terraform: 
+Invoke-Expression (Get-Content "$env:USERPROFILE\.secrets\netology\diploma\env.ps1" -Raw). 
+Переменные живут только в текущей сессии PowerShell - подгружать в каждой новой сессии
+- terraform destroy прошёл: 7 ресурсов уничтожены без ручных
+  шагов (destroy в конце сеанса по правилу раздела 1).
+  Этап 2 начинается с terraform apply -auto-approve
+
+
 
 
 ## 7. Этап 2. Kubernetes-кластер (репо diploma-ansible)
@@ -194,7 +239,7 @@ src/01_diploma-tf/
 - ansible-playbook -i inventory.ini cluster.yml -> 1 control-plane + 2 worker, calico
 - kubeconfig забираем с первой ВМ (scp/ansible fetch)
 - Критерий: kubectl get pods --all-namespaces без ошибок, все ноды Ready
-- Скриншоты (имена 23-02_*): описать по заданию при выполнении
+- Скриншоты (имена 23-01_2_*): описать по заданию при выполнении
 - Статус: НЕ НАЧАТ
 
 ## 8. Этап 3. Тестовое приложение (репо diploma-app)
@@ -203,10 +248,10 @@ src/01_diploma-tf/
 - Dockerfile: FROM nginx:stable-alpine + COPY nginx.conf и index.html
 - Первая сборка и пуш образа - одноразовый запуск GitHub Actions
   workflow в diploma-app (workflow_dispatch): <user>/diploma-app:latest
-- Критерий: образ в DockerHub; docker run -p 8080:80 <image> на node-a
+- Критерий: образ в DockerHub; docker run -p 8080:80 <image> на node-1
   отдаёт страницу
 - ВНИМАНИЕ: после Kubespray на нодах стоит containerd, команды docker
-  там может не быть. Если docker на node-a отсутствует - критерий
+  там может не быть. Если docker на node-1 отсутствует - критерий
   проверять через kubectl run + port-forward или поставить nerdctl
 - Статус: НЕ НАЧАТ
 
@@ -238,4 +283,4 @@ src/01_diploma-tf/
 
 - Этапы: 1 -> 2 -> 3 -> 4 -> 5. Этап 3 можно делать параллельно с 1-2.
 - После каждого этапа: обновить раздел "Статус" соответствующего этапа
-  в этом файле, сложить скриншоты в img/ этапа, заполнить README этапа.
+  в этом файле, сложить скриншоты в img\ корня репо сдачи, заполнить README этапа.
