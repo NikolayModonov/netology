@@ -284,3 +284,7 @@ Invoke-Expression (Get-Content "$env:USERPROFILE\.secrets\netology\diploma\env.p
 - Этапы: 1 -> 2 -> 3 -> 4 -> 5. Этап 3 можно делать параллельно с 1-2.
 - После каждого этапа: обновить раздел "Статус" соответствующего этапа
   в этом файле, сложить скриншоты в img\ корня репо сдачи, заполнить README этапа.
+
+## 12. Ссылки и ресурсы
+пример выполнения заданий
+https://github.com/irbis36/FOPS-35-gitlab-hw/tree/main/diplom
