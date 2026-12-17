@@ -267,6 +267,70 @@ src/01_diploma-tf/
 - kubeconfig забираем с первой ВМ (scp/ansible fetch)
 - Критерий: kubectl get pods --all-namespaces без ошибок, все ноды Ready
 - Скриншоты (имена 23-01_2_*): описать по заданию при выполнении
+<<<<<<< HEAD
+- Статус: В ПРОЦЕССЕ
+
+### ПРОЦЕСС
+Выполнено (node-1, ubuntu@89.169.157.4):
+1. apt update && apt install python3-pip git curl jq - выполнено,
+   выскочило needrestart-меню, закрыто Enter (Ok)
+2. pip3 install --user "ansible-core==2.16.14" - запущено в фоне
+   (лог /tmp/pip-install.log), чекер по циклу выше
+
+Далее, НЕ ПРОВЕРЕНО:
+3. export PATH=$PATH:~/.local/bin && ansible --version
+4. git clone --depth 1 --branch v2.25.0
+   https://github.com/kubernetes-sigs/kubespray.git ~/kubespray
+   (v2.25.0 требует ansible-core 2.16.x - совместимо с п.2)
+5. pip3 install --user -r ~/kubespray/requirements.txt (в фоне)
+6. cp -rfp ~/kubespray/inventory/sample ~/kubespray/inventory/diploma
+7. inventory/diploma/inventory.ini (НЕ ПРОВЕРЕНО, ip из outputs):
++++text
+[kube_control_plane]
+node-1 ansible_host=10.10.1.28 ip=10.10.1.28
+
+[etcd]
+node-1
+
+[kube_node]
+node-1 ansible_host=10.10.1.28 ip=10.10.1.28
+node-2 ansible_host=10.10.2.23 ip=10.10.2.23
+node-3 ansible_host=10.10.3.5 ip=10.10.3.5
+
+[k8s_cluster:children]
+kube_control_plane
+kube_node
++++
+   + в inventory/diploma/group_vars/all/all.yml:
+   ansible_user: ubuntu, bastion не нужен
+   (по умолчанию kubespray пробует root - это НЕ ПРОВЕРЕНО,
+   при ошибке specify ansible_user=ubuntu в all.yml)
+8. ssh-доступ node-1 -> node-2/3: с node-1 создать ключ
+   ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519,
+   вставить pub-ключ в authorized_keys node-2/3 с десктопа
+   (НЕ ПРОВЕРЕНО; вариант B: ssh-agent forwarding с десктопа,
+   не проверено; вариант C: ansible_ssh_pass, не проверено)
+9. cd ~/kubespray && ansible all -i inventory/diploma/inventory.ini
+   -m ping (проверка до запуска, НЕ ПРОВЕРЕНО)
+10. ansible-playbook -i inventory/diploma/inventory.ini cluster.yml
+    -b -u ubuntu --become-user=root (НЕ ПРОВЕРЕНО; долгая, 20-30 мин,
+    запускать первой и ждать; возможны докачки образов - если упадёт,
+    перезапуск той же командой)
+11. kubeconfig: /etc/kubernetes/admin.conf на node-1. Забрать:
+    sudo cp /etc/kubernetes/admin.conf ~/config && sudo chown ubuntu ~/config
+    (НЕ ПРОВЕРЕНО), затем с десктопа scp:
+    scp -i ~/.ssh/terraform-yc ubuntu@89.169.157.4:~/config ./
+12. Проверка (НЕ ПРОВЕРЕНО): kubectl --kubeconfig=./config get nodes
+    (1 Ready control + 2 Ready worker), kubectl --kubeconfig=./config
+    get pods -A - все Running, нет CrashLoopBackOff
+13. kubeconfig содержимое -> GitHub Secrets KUBECONFIG_B64
+    (diploma-k8s и diploma-app) - этапы 4-5
+14. kubeconfig НЕ хранить в репо
+
+Скриншоты (23-01_2_*): описать по заданию при выполнении.
+Решения: Kubespray release v2.25.0, CNI calico, stacked etcd,
+control-plane node-1. 
+
 
 ### УЧЕСТЬ!
 - inventory_builder v2.26 требует ruamel.yaml, в requirements.txt его нет - ставить отдельно в venv
@@ -302,6 +366,7 @@ src/01_diploma-tf/
 - Ожидаемая длительность 15-40 мин (~1000 тасков, 20% vCPU)
 - После recap: поставить kubectl+helm на node-1, kubeconfig из ~/kubespray/inventory/mycluster/artifacts/admin.conf -> ~/.kube/config,
   критерий kubectl get nodes (3 Ready) и get pods -A, скриншоты 23-01_2_*, kubeconfig -> KUBECONFIG_B64 в Secrets
+
 
 
 
