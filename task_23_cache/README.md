@@ -267,71 +267,50 @@ src/01_diploma-tf/
 - kubeconfig забираем с первой ВМ (scp/ansible fetch)
 - Критерий: kubectl get pods --all-namespaces без ошибок, все ноды Ready
 - Скриншоты (имена 23-01_2_*): описать по заданию при выполнении
-- Статус: В ПРОЦЕССЕ
+
+### УЧЕСТЬ!
+- inventory_builder v2.26 требует ruamel.yaml, в requirements.txt его нет - ставить отдельно в venv
+- inventory_builder пишет не в inventory/mycluster/hosts.yaml (каталог не создан) и назначает node2 в kube_control_plane - не соответствует плану 1 CP + 2 worker; inventory правим вручную
+- Фоновый запуск через ssh: nohup БЕЗ </dev/null держит stdin ssh-канала - сессия висит, Ctrl+C убивает.
+  ПРАВИЛЬНАЯ команда запуска cluster.yml:
+  ssh -i $env:USERPROFILE\.ssh\terraform-yc ubuntu@89.169.153.3 "cd ~/kubespray && nohup ~/kubespray-venv/bin/ansible-playbook -i inventory/mycluster/hosts.yaml -b cluster.yml > ~/cluster.log 2>&1 < /dev/null &"
+- cluster.yml 1-го прогона умер на этапе etcd (~12 мин, 277КБ лога, заголовок PLAY RECAP без recap-строк, pgrep=0).
+  После destroy->apply повторить ВСЕ шаги: scp ключа+chmod, apt install python3-venv python3-pip,
+  clone kubespray v2.26.0, venv+requirements+ruamel.yaml, ручной inventory, ansible ping - потом cluster.yml
+- Команда мониторинга из ПРОЦЕСС (while/grep PLAY RECAP) - оставить
+
 
 ### ПРОЦЕСС
-Выполнено (node-1, ubuntu@89.169.157.4):
-1. apt update && apt install python3-pip git curl jq - выполнено,
-   выскочило needrestart-меню, закрыто Enter (Ok)
-2. pip3 install --user "ansible-core==2.16.14" - запущено в фоне
-   (лог /tmp/pip-install.log), чекер по циклу выше
+- Статус: В ПРОЦЕССЕ
+- apply прошёл: node-1 89.169.153.3 / node-2 93.77.164.45 / node-3 153.51.173.26, приватные 10.10.1.27/10.10.2.18/10.10.3.24.
+  node-3 с десктопа по ssh недоступна (ТСПУ), изнутри облака работает - не мешает
+- Приватный ключ: scp ~/.ssh/terraform-yc (десктоп) -> node-1 ~/.ssh/terraform-yc, chmod 600, пользователь ВМ ubuntu.
+  ssh node-1 -> node-2/3 по приватным IP проверен
+- На node-1: apt install python3-venv python3-pip; git clone --depth 1 --branch v2.26.0
+  https://github.com/kubernetes-sigs/kubespray.git ~/kubespray; python3 -m venv ~/kubespray-venv;
+  pip install -r ~/kubespray/requirements.txt + отдельно ruamel.yaml
+- inventory_builder НЕ использовать: пишет в inventory/sample и node2 назначает в control-plane.
+  inventory написан вручную: ~/kubespray/inventory/mycluster/hosts.yaml (node1 = CP+etcd, node2/node3 = workers,
+  ansible_user: ubuntu, ключ /home/ubuntu/.ssh/terraform-yc)
+- ansible all -m ping -i inventory/mycluster/hosts.yaml: все 3 PONG
+- cluster.yml запущен на node-1 в фоне: cd ~/kubespray && nohup ~/kubespray-venv/bin/ansible-playbook
+  -i inventory/mycluster/hosts.yaml -b cluster.yml > ~/cluster.log 2>&1 &
+  Мониторинг: ssh ... "tail -5 ~/cluster.log" (номер строки - следить за recap)
+- cluster.yml запущен на node-1 в фоне (nohup, лог ~/cluster.log), идёт, failed=0
+- Мониторинг одной строкой PS (сам остановится на PLAY RECAP):
+  while($true){ $r = ssh -i $env:USERPROFILE\.ssh\terraform-yc ubuntu@89.169.153.3 "tail -2 ~/cluster.log; grep 'PLAY RECAP' ~/cluster.log"; $r; if($r -match 'PLAY RECAP'){break}; Start-Sleep -Seconds 60 }
+- Ожидаемая длительность 15-40 мин (~1000 тасков, 20% vCPU)
+- После recap: поставить kubectl+helm на node-1, kubeconfig из ~/kubespray/inventory/mycluster/artifacts/admin.conf -> ~/.kube/config,
+  критерий kubectl get nodes (3 Ready) и get pods -A, скриншоты 23-01_2_*, kubeconfig -> KUBECONFIG_B64 в Secrets
 
-Далее, НЕ ПРОВЕРЕНО:
-3. export PATH=$PATH:~/.local/bin && ansible --version
-4. git clone --depth 1 --branch v2.25.0
-   https://github.com/kubernetes-sigs/kubespray.git ~/kubespray
-   (v2.25.0 требует ansible-core 2.16.x - совместимо с п.2)
-5. pip3 install --user -r ~/kubespray/requirements.txt (в фоне)
-6. cp -rfp ~/kubespray/inventory/sample ~/kubespray/inventory/diploma
-7. inventory/diploma/inventory.ini (НЕ ПРОВЕРЕНО, ip из outputs):
-+++text
-[kube_control_plane]
-node-1 ansible_host=10.10.1.28 ip=10.10.1.28
 
-[etcd]
-node-1
 
-[kube_node]
-node-1 ansible_host=10.10.1.28 ip=10.10.1.28
-node-2 ansible_host=10.10.2.23 ip=10.10.2.23
-node-3 ansible_host=10.10.3.5 ip=10.10.3.5
 
-[k8s_cluster:children]
-kube_control_plane
-kube_node
-+++
-   + в inventory/diploma/group_vars/all/all.yml:
-   ansible_user: ubuntu, bastion не нужен
-   (по умолчанию kubespray пробует root - это НЕ ПРОВЕРЕНО,
-   при ошибке specify ansible_user=ubuntu в all.yml)
-8. ssh-доступ node-1 -> node-2/3: с node-1 создать ключ
-   ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519,
-   вставить pub-ключ в authorized_keys node-2/3 с десктопа
-   (НЕ ПРОВЕРЕНО; вариант B: ssh-agent forwarding с десктопа,
-   не проверено; вариант C: ansible_ssh_pass, не проверено)
-9. cd ~/kubespray && ansible all -i inventory/diploma/inventory.ini
-   -m ping (проверка до запуска, НЕ ПРОВЕРЕНО)
-10. ansible-playbook -i inventory/diploma/inventory.ini cluster.yml
-    -b -u ubuntu --become-user=root (НЕ ПРОВЕРЕНО; долгая, 20-30 мин,
-    запускать первой и ждать; возможны докачки образов - если упадёт,
-    перезапуск той же командой)
-11. kubeconfig: /etc/kubernetes/admin.conf на node-1. Забрать:
-    sudo cp /etc/kubernetes/admin.conf ~/config && sudo chown ubuntu ~/config
-    (НЕ ПРОВЕРЕНО), затем с десктопа scp:
-    scp -i ~/.ssh/terraform-yc ubuntu@89.169.157.4:~/config ./
-12. Проверка (НЕ ПРОВЕРЕНО): kubectl --kubeconfig=./config get nodes
-    (1 Ready control + 2 Ready worker), kubectl --kubeconfig=./config
-    get pods -A - все Running, нет CrashLoopBackOff
-13. kubeconfig содержимое -> GitHub Secrets KUBECONFIG_B64
-    (diploma-k8s и diploma-app) - этапы 4-5
-14. kubeconfig НЕ хранить в репо
 
-Скриншоты (23-01_2_*): описать по заданию при выполнении.
-Решения: Kubespray release v2.25.0, CNI calico, stacked etcd,
-control-plane node-1. 
 
 ## 8. Этап 3. Тестовое приложение (репо diploma-app)
 
+### ПЛАН
 - index.html со статикой, nginx.conf (root /usr/share/nginx/html, listen 80)
 - Dockerfile: FROM nginx:stable-alpine + COPY nginx.conf и index.html
 - Первая сборка и пуш образа - одноразовый запуск GitHub Actions
@@ -341,7 +320,23 @@ control-plane node-1.
 - ВНИМАНИЕ: после Kubespray на нодах стоит containerd, команды docker
   там может не быть. Если docker на node-1 отсутствует - критерий
   проверять через kubectl run + port-forward или поставить nerdctl
-- Статус: НЕ НАЧАТ
+- Статус: В ПРОЦЕССЕ
+
+### УЧЕСТЬ!
+- DockerHub-логин nmodonov (не равен GitHub-нику) - в тегах образа использовать secrets.DOCKERHUB_USERNAME
+- Секреты втыкаются в GitHub на том этапе, где потребляются (DOCKERHUB_* сейчас, KUBECONFIG_B64 после этапа 2, SA-ключ на этапе 4)
+- env.ps1 - локальный запуск TF на десктопе; Secrets - тот же SA-ключ для CI-runner'а
+
+
+### ПРОЦЕСС
+- Репо diploma-app создан (public, без README/gitignore/license), файлы: index.html, nginx.conf,
+  Dockerfile (nginx:stable-alpine), .github/workflows/build.yml (workflow_dispatch,
+  build-push-action, тег ${{ secrets.DOCKERHUB_USERNAME }}/diploma-app:latest)
+- Секреты репо: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (PAT DockerHub Read/Write)
+- Код запушен в main, workflow запущен вручную - результат ожидается
+- Проверка критерия docker run - после этапа 2 (docker на нодах может отсутствовать, там containerd)
+- Workflow build-and-push запущен вручную - результат НЕ подтверждён; завтра проверить зелёность Actions и образ nmodonov/diploma-app:latest в DockerHub
+
 
 ## 9. Этап 4. Мониторинг + деплой (репо diploma-k8s)
 
