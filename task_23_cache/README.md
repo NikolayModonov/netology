@@ -223,24 +223,112 @@ src/01_diploma-tf/
 - terraform providers lock не проходит: registry.terraform.io ограничен.
   На этапе 4 в CI использовать зеркало terraform-mirror.yandexcloud.net
 - Подгрузка перед командами terraform: 
-Invoke-Expression (Get-Content "$env:USERPROFILE\.secrets\netology\diploma\env.ps1" -Raw). 
-Переменные живут только в текущей сессии PowerShell - подгружать в каждой новой сессии
+  Invoke-Expression (Get-Content "$env:USERPROFILE\.secrets\netology\diploma\env.ps1" -Raw). 
+  Переменные живут только в текущей сессии PowerShell - подгружать в каждой новой сессии
 - terraform destroy прошёл: 7 ресурсов уничтожены без ручных
   шагов (destroy в конце сеанса по правилу раздела 1).
   Этап 2 начинается с terraform apply -auto-approve
+- ssh-ключ для доступа к ВМ - ~/.ssh/terraform-yc, не стандартное имя, 
+  поэтому ssh всегда запускать с явным указанием ключа:
+  ssh -i ~/.ssh/terraform-yc ubuntu@<публичный IP>
+- apt на ВМ вызывает needrestart с интерактивным меню (розовый экран
+  "Daemons using outdated libraries"). Все apt-установки на ВМ
+  запускать неинтерактивно:
+  sudo NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt install -y ...
+- ПРАВИЛО ДЛЯ АГЕНТА: при чтении кэша в начале сеанса и при переходе
+  к этапу2. Агент ДОЛЖЕН сам напомнить Заказчику: впереди есть
+  долгие операции (apt, pip install, клонирование Kubespray,
+  cluster.yml до 20-30 мин). Агент дважды напоминает о долгой операции 
+  на ВМ: перед началом Этапа 1 и перед началом Этапа 2. 
+- pip3 install по умолчанию не показывает прогресс в не-tty - выглядит
+  как зависание. Это норма. Долгие pip-установки запускать в фоне:
+  nohup pip3 install ... > /tmp/pip-install.log 2>&1 & (PID: $!),
+  чекер: while true; do date; pgrep -f "pip3 install" && echo RUN ||
+  { echo DONE; tail -5 /tmp/pip-install.log; break; }; sleep 60; done
+- Пользователь на ВМ - ubuntu. hostname на ВМ возвращает id ВМ, а не
+  node-1/2/3 - это норма ЯО
+- Проверка ssh: ssh -i ~/.ssh/terraform-yc ubuntu@<IP> "hostname && uptime"
+- Outputs (node_public_ips, node_private_ips) меняются при каждом
+  apply - inventory этапа 2 всегда собирать из актуальных outputs.
+  Актуальные на текущий apply: node-1 89.169.157.4 / 10.10.1.28,
+  node-2 217.198.170.214 / 10.10.2.23, node-3 153.51.190.207 / 10.10.3.5
+- ansible-core 2.16.14 на node-1 ставится из-под ubuntu без sudo,
+  PATH: ~/.local/bin (export PATH=$PATH:~/.local/bin)
 
 
 
 
 ## 7. Этап 2. Kubernetes-кластер (репо diploma-ansible)
 
+### ПЛАН
 - Берём Kubespray (release или submodule)
 - inventory.ini заполняется из TF outputs этапа 1
 - ansible-playbook -i inventory.ini cluster.yml -> 1 control-plane + 2 worker, calico
 - kubeconfig забираем с первой ВМ (scp/ansible fetch)
 - Критерий: kubectl get pods --all-namespaces без ошибок, все ноды Ready
 - Скриншоты (имена 23-01_2_*): описать по заданию при выполнении
-- Статус: НЕ НАЧАТ
+- Статус: В ПРОЦЕССЕ
+
+### ПРОЦЕСС
+Выполнено (node-1, ubuntu@89.169.157.4):
+1. apt update && apt install python3-pip git curl jq - выполнено,
+   выскочило needrestart-меню, закрыто Enter (Ok)
+2. pip3 install --user "ansible-core==2.16.14" - запущено в фоне
+   (лог /tmp/pip-install.log), чекер по циклу выше
+
+Далее, НЕ ПРОВЕРЕНО:
+3. export PATH=$PATH:~/.local/bin && ansible --version
+4. git clone --depth 1 --branch v2.25.0
+   https://github.com/kubernetes-sigs/kubespray.git ~/kubespray
+   (v2.25.0 требует ansible-core 2.16.x - совместимо с п.2)
+5. pip3 install --user -r ~/kubespray/requirements.txt (в фоне)
+6. cp -rfp ~/kubespray/inventory/sample ~/kubespray/inventory/diploma
+7. inventory/diploma/inventory.ini (НЕ ПРОВЕРЕНО, ip из outputs):
++++text
+[kube_control_plane]
+node-1 ansible_host=10.10.1.28 ip=10.10.1.28
+
+[etcd]
+node-1
+
+[kube_node]
+node-1 ansible_host=10.10.1.28 ip=10.10.1.28
+node-2 ansible_host=10.10.2.23 ip=10.10.2.23
+node-3 ansible_host=10.10.3.5 ip=10.10.3.5
+
+[k8s_cluster:children]
+kube_control_plane
+kube_node
++++
+   + в inventory/diploma/group_vars/all/all.yml:
+   ansible_user: ubuntu, bastion не нужен
+   (по умолчанию kubespray пробует root - это НЕ ПРОВЕРЕНО,
+   при ошибке specify ansible_user=ubuntu в all.yml)
+8. ssh-доступ node-1 -> node-2/3: с node-1 создать ключ
+   ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519,
+   вставить pub-ключ в authorized_keys node-2/3 с десктопа
+   (НЕ ПРОВЕРЕНО; вариант B: ssh-agent forwarding с десктопа,
+   не проверено; вариант C: ansible_ssh_pass, не проверено)
+9. cd ~/kubespray && ansible all -i inventory/diploma/inventory.ini
+   -m ping (проверка до запуска, НЕ ПРОВЕРЕНО)
+10. ansible-playbook -i inventory/diploma/inventory.ini cluster.yml
+    -b -u ubuntu --become-user=root (НЕ ПРОВЕРЕНО; долгая, 20-30 мин,
+    запускать первой и ждать; возможны докачки образов - если упадёт,
+    перезапуск той же командой)
+11. kubeconfig: /etc/kubernetes/admin.conf на node-1. Забрать:
+    sudo cp /etc/kubernetes/admin.conf ~/config && sudo chown ubuntu ~/config
+    (НЕ ПРОВЕРЕНО), затем с десктопа scp:
+    scp -i ~/.ssh/terraform-yc ubuntu@89.169.157.4:~/config ./
+12. Проверка (НЕ ПРОВЕРЕНО): kubectl --kubeconfig=./config get nodes
+    (1 Ready control + 2 Ready worker), kubectl --kubeconfig=./config
+    get pods -A - все Running, нет CrashLoopBackOff
+13. kubeconfig содержимое -> GitHub Secrets KUBECONFIG_B64
+    (diploma-k8s и diploma-app) - этапы 4-5
+14. kubeconfig НЕ хранить в репо
+
+Скриншоты (23-01_2_*): описать по заданию при выполнении.
+Решения: Kubespray release v2.25.0, CNI calico, stacked etcd,
+control-plane node-1. 
 
 ## 8. Этап 3. Тестовое приложение (репо diploma-app)
 
