@@ -59,12 +59,42 @@
   - Этот файл + задание диплома + дополнительная информация = наполнение контекста. Это НЕ задача! 
   - После явной постановки задачи можно приступать сразу, не спрашивать, если задача однозначна и противоречий в контексте нет.
   - Если видишь ошибку или нерабочую схему - сообщить об этом одной строкой. Без объяснений! Объяснения не нужны, если не были явно запрошены.
+  - Все команды выдаются ТОЛЬКО в готовом виде, с реальными параметрами.
+  - Плейсхолдеры (<путь>, <замени> и т.п.) в командах запрещены.
+  - Если параметр неизвестен - сначала уточняю его у Заказчика, и только потом даю команду.
+  - Команда отправляется, только когда она целиком готова к запуску.
+  - Созданные репозитории явно прописываются в кэше (имя, видимость, содержимое
+    на момент создания). Если репозиторий в кэше явно не прописан - он не создан
+    или его наличие не подтверждено. Ассистент не считает репозиторий существующим
+    без такой записи.
 - В конце каждого сеанса работы ресурсы облака уничтожать
   (terraform destroy -auto-approve) для экономии баланса.
   Ассистент в конце сеанса сам предлагает команду destroy и напоминает
   о правиле. Инфраструктура поднимается заново через terraform apply
   при следующем сеансе. Допустимое исключение - ресурсы, нужные для
   долгоживущего результата этапа (по согласованию с пользователем)
+- ФОРМАТ КЭША И ОТВЕТОВ С ТЕКСТОМ КЭША (обязательно, не игнорировать):
+  - Файл кэша - обычный markdown. Блоки команд и кода внутри файла кэша
+    пишутся ТОЛЬКО через ограждение +++, пример:
+    строка +++, следующая строка bash, дальше команды, закрывающая строка +++.
+    Три обратные кавычки внутри файла кэша запрещены.
+  - Когда ассистент присылает готовый текст для вставки в кэш, он оформляет
+    его в сообщении как ОДИН общий блок в трёх обратных кавычках:
+    открывающая тройная кавычка перед текстом, закрывающая после текста.
+    Внутри этого общего блока блоки кода выглядят так же, как в файле:
+    ограждение +++bash, команды, закрывающая +++. Изменять их на обратные
+    кавычки запрещено - текст между тройными кавычками копируется в кэш
+    как есть.
+  - Три обратные кавычки в сообщении ассистента допустимы ТОЛЬКО в одном
+    случае: для закрытия ранее открытых. То есть ровно одна пара: открытие
+    общего блока перед текстом кэша и закрытие после него. Никаких вложенных
+    или дополнительных блоков в трёх кавычках быть не может.
+- IP и любые изменяемые от apply к apply значения в команды НЕ хардкодятся.
+  Все команды выполняются в PowerShell, значения задаются переменными
+  сессии с префиксом netology (пример: $netologyNode1) из актуальных
+  outputs. Переменные живут только в текущей сессии. Если ассистент не знает
+  актуальных значений - они берутся из outputs последнего apply, а не из
+  кэша и не из прошлых сессий.
 
 
 
@@ -225,12 +255,12 @@ src/01_diploma-tf/
 - Подгрузка перед командами terraform: 
   Invoke-Expression (Get-Content "$env:USERPROFILE\.secrets\netology\diploma\env.ps1" -Raw). 
   Переменные живут только в текущей сессии PowerShell - подгружать в каждой новой сессии
-- terraform destroy прошёл: 7 ресурсов уничтожены без ручных
-  шагов (destroy в конце сеанса по правилу раздела 1).
+- terraform destroy прошёл (в т.ч. в конце каждого сеанса по правилу
+  раздела 1): 7 ресурсов уничтожены без ручных шагов.
   Этап 2 начинается с terraform apply -auto-approve
-- ssh-ключ для доступа к ВМ - ~/.ssh/terraform-yc, не стандартное имя, 
-  поэтому ssh всегда запускать с явным указанием ключа:
-  ssh -i ~/.ssh/terraform-yc ubuntu@<публичный IP>
+- ssh-ключ для доступа к ВМ - ~/.ssh/terraform-yc, не стандартное имя,
+  ssh всегда с явным ключом через переменные сессии
+  ($netologyKey, $netologyNode1 - задаются в этапе 2, ПРОЦЕСС)
 - apt на ВМ вызывает needrestart с интерактивным меню (розовый экран
   "Daemons using outdated libraries"). Все apt-установки на ВМ
   запускать неинтерактивно:
@@ -243,132 +273,185 @@ src/01_diploma-tf/
 - pip3 install по умолчанию не показывает прогресс в не-tty - выглядит
   как зависание. Это норма. Долгие pip-установки запускать в фоне:
   nohup pip3 install ... > /tmp/pip-install.log 2>&1 & (PID: $!),
-  чекер: while true; do date; pgrep -f "pip3 install" && echo RUN ||
+  чекер (pgrep самозахватывается, использовать ps + grep со скобкой):
+  while true; do date; ps aux | grep -c "[p]ip3 install" && echo RUN ||
   { echo DONE; tail -5 /tmp/pip-install.log; break; }; sleep 60; done
 - Пользователь на ВМ - ubuntu. hostname на ВМ возвращает id ВМ, а не
   node-1/2/3 - это норма ЯО
-- Проверка ssh: ssh -i ~/.ssh/terraform-yc ubuntu@<IP> "hostname && uptime"
+- Проверка ssh: ssh -i $netologyKey ubuntu@$netologyNode1 "hostname && uptime"
 - Outputs (node_public_ips, node_private_ips) меняются при каждом
-  apply - inventory этапа 2 всегда собирать из актуальных outputs.
-  Актуальные на текущий apply: node-1 89.169.157.4 / 10.10.1.28,
-  node-2 217.198.170.214 / 10.10.2.23, node-3 153.51.190.207 / 10.10.3.5
-- ansible-core 2.16.14 на node-1 ставится из-под ubuntu без sudo,
-  PATH: ~/.local/bin (export PATH=$PATH:~/.local/bin)
-
+  apply - inventory этапа 2 всегда собирать из актуальных outputs,
+  IP в кэш не хардкодятся
 
 
 
 ## 7. Этап 2. Kubernetes-кластер (репо diploma-ansible)
 
 ### ПЛАН
-- Берём Kubespray (release или submodule)
-- inventory.ini заполняется из TF outputs этапа 1
-- ansible-playbook -i inventory.ini cluster.yml -> 1 control-plane + 2 worker, calico
-- kubeconfig забираем с первой ВМ (scp/ansible fetch)
-- Критерий: kubectl get pods --all-namespaces без ошибок, все ноды Ready
-- Скриншоты (имена 23-01_2_*): описать по заданию при выполнении
-<<<<<<< HEAD
-- Статус: В ПРОЦЕССЕ
+
+- Kubespray v2.26.0 на node-1 (venv ~/kubespray-venv, ansible-core из requirements.txt + ruamel.yaml отдельно)
+- inventory пишется вручную: ~/kubespray/inventory/mycluster/hosts.yaml
+- cluster.yml в фоне через nohup: 1 control-plane + 2 worker, calico
+- kubeconfig: /etc/kubernetes/admin.conf на node-1 (artifacts пуст,
+  kubeconfig_localhost в v2.26 выключен), затем GitHub Secrets
+  KUBECONFIG_B64 (diploma-k8s и diploma-app)
+- Критерий: kubectl get nodes (3 Ready), get pods -A без CrashLoopBackOff
+- Скриншоты 23-01_2_* по заданию при выполнении
 
 ### ПРОЦЕСС
-Выполнено (node-1, ubuntu@89.169.157.4):
-1. apt update && apt install python3-pip git curl jq - выполнено,
-   выскочило needrestart-меню, закрыто Enter (Ok)
-2. pip3 install --user "ansible-core==2.16.14" - запущено в фоне
-   (лог /tmp/pip-install.log), чекер по циклу выше
 
-Далее, НЕ ПРОВЕРЕНО:
-3. export PATH=$PATH:~/.local/bin && ansible --version
-4. git clone --depth 1 --branch v2.25.0
-   https://github.com/kubernetes-sigs/kubespray.git ~/kubespray
-   (v2.25.0 требует ansible-core 2.16.x - совместимо с п.2)
-5. pip3 install --user -r ~/kubespray/requirements.txt (в фоне)
-6. cp -rfp ~/kubespray/inventory/sample ~/kubespray/inventory/diploma
-7. inventory/diploma/inventory.ini (НЕ ПРОВЕРЕНО, ip из outputs):
-+++text
-[kube_control_plane]
-node-1 ansible_host=10.10.1.28 ip=10.10.1.28
+- Статус этапа: В ПРОЦЕССЕ (остались Secrets и скриншоты, всё остальное выполнено)
+- Все команды выполняются в PowerShell на десктопе, переменные сессии
+  задаются после каждого apply из актуальных outputs (живут в текущей сессии):
 
-[etcd]
-node-1
-
-[kube_node]
-node-1 ansible_host=10.10.1.28 ip=10.10.1.28
-node-2 ansible_host=10.10.2.23 ip=10.10.2.23
-node-3 ansible_host=10.10.3.5 ip=10.10.3.5
-
-[k8s_cluster:children]
-kube_control_plane
-kube_node
++++bash
+ $netologyKey = "$env:USERPROFILE\.ssh\terraform-yc"
+ $netologyNode1 = <ВНЕШНИЙ IP НОДЫ 1>
+ $netologyNode2 = <ВНЕШНИЙ IP НОДЫ 2>
+ $netologyNode3 = <ВНЕШНИЙ IP НОДЫ 3>
+ $netologyPriv1 = <ПРИВАТНЫЙ IP НОДЫ 1>
+ $netologyPriv2 = <ПРИВАТНЫЙ IP НОДЫ 2>
+ $netologyPriv3 = <ПРИВАТНЫЙ IP НОДЫ 3>
 +++
-   + в inventory/diploma/group_vars/all/all.yml:
-   ansible_user: ubuntu, bastion не нужен
-   (по умолчанию kubespray пробует root - это НЕ ПРОВЕРЕНО,
-   при ошибке specify ansible_user=ubuntu в all.yml)
-8. ssh-доступ node-1 -> node-2/3: с node-1 создать ключ
-   ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519,
-   вставить pub-ключ в authorized_keys node-2/3 с десктопа
-   (НЕ ПРОВЕРЕНО; вариант B: ssh-agent forwarding с десктопа,
-   не проверено; вариант C: ansible_ssh_pass, не проверено)
-9. cd ~/kubespray && ansible all -i inventory/diploma/inventory.ini
-   -m ping (проверка до запуска, НЕ ПРОВЕРЕНО)
-10. ansible-playbook -i inventory/diploma/inventory.ini cluster.yml
-    -b -u ubuntu --become-user=root (НЕ ПРОВЕРЕНО; долгая, 20-30 мин,
-    запускать первой и ждать; возможны докачки образов - если упадёт,
-    перезапуск той же командой)
-11. kubeconfig: /etc/kubernetes/admin.conf на node-1. Забрать:
-    sudo cp /etc/kubernetes/admin.conf ~/config && sudo chown ubuntu ~/config
-    (НЕ ПРОВЕРЕНО), затем с десктопа scp:
-    scp -i ~/.ssh/terraform-yc ubuntu@89.169.157.4:~/config ./
-12. Проверка (НЕ ПРОВЕРЕНО): kubectl --kubeconfig=./config get nodes
-    (1 Ready control + 2 Ready worker), kubectl --kubeconfig=./config
-    get pods -A - все Running, нет CrashLoopBackOff
-13. kubeconfig содержимое -> GitHub Secrets KUBECONFIG_B64
-    (diploma-k8s и diploma-app) - этапы 4-5
-14. kubeconfig НЕ хранить в репо
 
-Скриншоты (23-01_2_*): описать по заданию при выполнении.
-Решения: Kubespray release v2.25.0, CNI calico, stacked etcd,
-control-plane node-1. 
+Шаг 1. Проверка ssh на node-1 и копирование приватного ключа на неё
+(для доступа node-1 -> node-2/3 по приватным IP):
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "hostname && uptime"
+scp -i $netologyKey $netologyKey ubuntu@$netologyNode1:.ssh/terraform-yc
+ssh -i $netologyKey ubuntu@$netologyNode1 "chmod 600 ~/.ssh/terraform-yc"
++++
+
+Шаг 2. Пакеты и Kubespray v2.26.0 на node-1:
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "sudo NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get update && sudo NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-pip git curl jq"
+ssh -i $netologyKey ubuntu@$netologyNode1 "git clone --depth 1 --branch v2.26.0 https://github.com/kubernetes-sigs/kubespray.git ~/kubespray"
++++
+
+Шаг 3. venv и зависимости (pip в фоне, 3-5 мин, ждать "Successfully installed"):
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "python3 -m venv ~/kubespray-venv && nohup ~/kubespray-venv/bin/pip install -r ~/kubespray/requirements.txt ruamel.yaml > /tmp/pip-install.log 2>&1 < /dev/null & echo BG_STARTED"
+ssh -i $netologyKey ubuntu@$netologyNode1 "tail -3 /tmp/pip-install.log"
++++
+
+Шаг 4. inventory вручную (inventory_builder не использовать), приватные IP
+подставляются переменными:
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "mkdir -p ~/kubespray/inventory/mycluster && cat > ~/kubespray/inventory/mycluster/hosts.yaml << 'EOF'
+all:
+  hosts:
+    node-1:
+      ansible_host: $netologyPriv1
+      ip: $netologyPriv1
+      ansible_user: ubuntu
+      ansible_ssh_private_key_file: /home/ubuntu/.ssh/terraform-yc
+    node-2:
+      ansible_host: $netologyPriv2
+      ip: $netologyPriv2
+      ansible_user: ubuntu
+      ansible_ssh_private_key_file: /home/ubuntu/.ssh/terraform-yc
+    node-3:
+      ansible_host: $netologyPriv3
+      ip: $netologyPriv3
+      ansible_user: ubuntu
+      ansible_ssh_private_key_file: /home/ubuntu/.ssh/terraform-yc
+  children:
+    kube_control_plane:
+      hosts:
+        node-1:
+    etcd:
+      hosts:
+        node-1:
+    kube_node:
+      hosts:
+        node-1:
+        node-2:
+        node-3:
+    k8s_cluster:
+      children:
+        kube_control_plane:
+        kube_node:
+EOF
+"
++++
+
+Шаг 5. Проверка доступности нод (ожидается 3 PONG):
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "cd ~/kubespray && ~/kubespray-venv/bin/ansible all -i inventory/mycluster/hosts.yaml -m ping"
++++
+
+Шаг 6. Запуск cluster.yml в фоне (15-40 мин):
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "cd ~/kubespray && nohup ~/kubespray-venv/bin/ansible-playbook -i inventory/mycluster/hosts.yaml -b cluster.yml > ~/cluster.log 2>&1 < /dev/null & echo LAUNCHED"
++++
+
+Шаг 7. Мониторинг (сам остановится на PLAY RECAP):
+
++++bash
+while($true){ $r = ssh -i $netologyKey ubuntu@$netologyNode1 "ps aux | grep -c '[a]nsible-playbook' ; tail -1 ~/cluster.log ; grep 'PLAY RECAP' ~/cluster.log"; $r; if($r -match 'PLAY RECAP'){break}; Start-Sleep -Seconds 30 }
++++
+
+Шаг 8. Проверка итога (успех: у всех нод failed=0 unreachable=0;
+fatal в середине лога - ретраи и ignored, норма):
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "grep -A 4 'PLAY RECAP' ~/cluster.log"
++++
+
+Шаг 9. kubeconfig (kubeconfig_localhost в v2.26 выключен, artifacts пуст -
+брать /etc/kubernetes/admin.conf) и установка kubectl + helm:
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown ubuntu:ubuntu ~/.kube/config"
+ssh -i $netologyKey ubuntu@$netologyNode1 "curl -sLO https://dl.k8s.io/release/v1.31.4/bin/linux/amd64/kubectl && chmod +x kubectl && sudo mv kubectl /usr/local/bin/kubectl"
+ssh -i $netologyKey ubuntu@$netologyNode1 "curl -s https://get.helm.sh/helm-v3.16.4-linux-amd64.tar.gz | tar xz && sudo mv linux-amd64/helm /usr/local/bin/helm && rm -rf linux-amd64"
++++
+
+Шаг 10. Критерии этапа (3 Ready, все поды Running, CrashLoopBackOff нет):
+
++++bash
+ssh -i $netologyKey ubuntu@$netologyNode1 "kubectl get nodes -o wide"
+ssh -i $netologyKey ubuntu@$netologyNode1 "kubectl get pods -A"
++++
+
+Шаг 11. kubeconfig -> GitHub Secrets KUBECONFIG_B64 репозиториев diploma-k8s
+и diploma-app: scp с node-1 в $env:TEMP\diploma-kubeconfig, затем
+[Convert]::ToBase64String([IO.File]::ReadAllBytes(...)) | Set-Clipboard,
+вставить в Secrets через веб-интерфейс. Секрет в чат и в репо не показывать.
+
+Шаг 12. Скриншоты 23-01_2_* - по правилу раздела 11 снимаются после
+успешного завершения этапа, в следующий заход этапа, с подтверждением
+пользователя; после подтверждения сюда пишется строка, что скриншоты
+сделаны и сохранены в отчёт.
+
+Прогресс текущего прогона (зафиксировано): шаги 1-11 выполнены - кластер
+собран (3 Ready, все поды Running), kubectl v1.31.4 и helm v3.16.4 на node-1,
+kubeconfig -> KUBECONFIG_B64 записан в Secrets diploma-k8s и diploma-app.
+Остался шаг 12 - скриншоты 23-01_2_* в следующий заход этапа.
+В конце сеанса destroy выполнен - кластер уничтожен,kubeconfig-секреты
+протухли. Следующий сеанс: terraform apply, затем шаги 1-11 заново,
+обновление KUBECONFIG_B64 в обоих репо, шаг 12 (скриншоты).
 
 
 ### УЧЕСТЬ!
-- inventory_builder v2.26 требует ruamel.yaml, в requirements.txt его нет - ставить отдельно в venv
-- inventory_builder пишет не в inventory/mycluster/hosts.yaml (каталог не создан) и назначает node2 в kube_control_plane - не соответствует плану 1 CP + 2 worker; inventory правим вручную
-- Фоновый запуск через ssh: nohup БЕЗ </dev/null держит stdin ssh-канала - сессия висит, Ctrl+C убивает.
-  ПРАВИЛЬНАЯ команда запуска cluster.yml:
-  ssh -i $env:USERPROFILE\.ssh\terraform-yc ubuntu@89.169.153.3 "cd ~/kubespray && nohup ~/kubespray-venv/bin/ansible-playbook -i inventory/mycluster/hosts.yaml -b cluster.yml > ~/cluster.log 2>&1 < /dev/null &"
-- cluster.yml 1-го прогона умер на этапе etcd (~12 мин, 277КБ лога, заголовок PLAY RECAP без recap-строк, pgrep=0).
-  После destroy->apply повторить ВСЕ шаги: scp ключа+chmod, apt install python3-venv python3-pip,
-  clone kubespray v2.26.0, venv+requirements+ruamel.yaml, ручной inventory, ansible ping - потом cluster.yml
-- Команда мониторинга из ПРОЦЕСС (while/grep PLAY RECAP) - оставить
 
-
-### ПРОЦЕСС
-- Статус: В ПРОЦЕССЕ
-- apply прошёл: node-1 89.169.153.3 / node-2 93.77.164.45 / node-3 153.51.173.26, приватные 10.10.1.27/10.10.2.18/10.10.3.24.
-  node-3 с десктопа по ssh недоступна (ТСПУ), изнутри облака работает - не мешает
-- Приватный ключ: scp ~/.ssh/terraform-yc (десктоп) -> node-1 ~/.ssh/terraform-yc, chmod 600, пользователь ВМ ubuntu.
-  ssh node-1 -> node-2/3 по приватным IP проверен
-- На node-1: apt install python3-venv python3-pip; git clone --depth 1 --branch v2.26.0
-  https://github.com/kubernetes-sigs/kubespray.git ~/kubespray; python3 -m venv ~/kubespray-venv;
-  pip install -r ~/kubespray/requirements.txt + отдельно ruamel.yaml
-- inventory_builder НЕ использовать: пишет в inventory/sample и node2 назначает в control-plane.
-  inventory написан вручную: ~/kubespray/inventory/mycluster/hosts.yaml (node1 = CP+etcd, node2/node3 = workers,
-  ansible_user: ubuntu, ключ /home/ubuntu/.ssh/terraform-yc)
-- ansible all -m ping -i inventory/mycluster/hosts.yaml: все 3 PONG
-- cluster.yml запущен на node-1 в фоне: cd ~/kubespray && nohup ~/kubespray-venv/bin/ansible-playbook
-  -i inventory/mycluster/hosts.yaml -b cluster.yml > ~/cluster.log 2>&1 &
-  Мониторинг: ssh ... "tail -5 ~/cluster.log" (номер строки - следить за recap)
-- cluster.yml запущен на node-1 в фоне (nohup, лог ~/cluster.log), идёт, failed=0
-- Мониторинг одной строкой PS (сам остановится на PLAY RECAP):
-  while($true){ $r = ssh -i $env:USERPROFILE\.ssh\terraform-yc ubuntu@89.169.153.3 "tail -2 ~/cluster.log; grep 'PLAY RECAP' ~/cluster.log"; $r; if($r -match 'PLAY RECAP'){break}; Start-Sleep -Seconds 60 }
-- Ожидаемая длительность 15-40 мин (~1000 тасков, 20% vCPU)
-- После recap: поставить kubectl+helm на node-1, kubeconfig из ~/kubespray/inventory/mycluster/artifacts/admin.conf -> ~/.kube/config,
-  критерий kubectl get nodes (3 Ready) и get pods -A, скриншоты 23-01_2_*, kubeconfig -> KUBECONFIG_B64 в Secrets
-
-
-
+- inventory_builder НЕ использовать: требует ruamel.yaml сверх requirements.txt,
+  пишет в inventory/sample и назначает node-2 в control-plane; inventory правится вручную
+- Фоновый запуск строго nohup ... > лог 2>&1 < /dev/null & ; если ssh-сессия
+  всё равно висит - Ctrl+C, процесс на ВМ выживает
+- pgrep -f самозахватывается (паттерн входит в его же командную строку) -
+  проверять процессы через ps aux | grep -c '[a]nsible-playbook'
+- Прогон cluster.yml предыдущего сеанса умер на этапе etcd (~12 мин, 277КБ лога):
+  при смерти без recap - перезапуск той же командой, докачка образов ускоряет повтор
+- apt на ВМ: sudo NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt install -y
+- Долгие pip-установки в фоне: nohup ... > /tmp/pip-install.log 2>&1 < /dev/null &
+- kubeconfig НЕ хранить в репо
 
 
 
@@ -389,22 +472,31 @@ control-plane node-1.
 
 ### УЧЕСТЬ!
 - DockerHub-логин nmodonov (не равен GitHub-нику) - в тегах образа использовать secrets.DOCKERHUB_USERNAME
-- Секреты втыкаются в GitHub на том этапе, где потребляются (DOCKERHUB_* сейчас, KUBECONFIG_B64 после этапа 2, SA-ключ на этапе 4)
+- Секреты втыкаются в GitHub на том этапе, где потребляются
+  (DOCKERHUB_* - этап 3, SA-ключ - этап 4)
 - env.ps1 - локальный запуск TF на десктопе; Secrets - тот же SA-ключ для CI-runner'а
 
 
 ### ПРОЦЕСС
-- Репо diploma-app создан (public, без README/gitignore/license), файлы: index.html, nginx.conf,
-  Dockerfile (nginx:stable-alpine), .github/workflows/build.yml (workflow_dispatch,
-  build-push-action, тег ${{ secrets.DOCKERHUB_USERNAME }}/diploma-app:latest)
-- Секреты репо: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (PAT DockerHub Read/Write)
-- Код запушен в main, workflow запущен вручную - результат ожидается
-- Проверка критерия docker run - после этапа 2 (docker на нодах может отсутствовать, там containerd)
-- Workflow build-and-push запущен вручную - результат НЕ подтверждён; завтра проверить зелёность Actions и образ nmodonov/diploma-app:latest в DockerHub
+- Статус: В ПРОЦЕССЕ
+- Репо diploma-app создан (public, без README/gitignore/license), наличие
+  подтверждено; файлы: index.html, nginx.conf, Dockerfile (nginx:stable-alpine),
+  .github/workflows/build.yml (workflow_dispatch, build-push-action,
+  тег ${{ secrets.DOCKERHUB_USERNAME }}/diploma-app:latest)
+- Secrets репо: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (подтверждены)
+- Код запушен в main, workflow build-and-push запущен вручную - результат
+  НЕ подтверждён: при следующем выполнении этапа проверить зелёность Actions
+  и наличие образа в DockerHub
+- KUBECONFIG_B64 - секрет кластера, в этом этапе не фиксируется: обновляется
+  при каждом пересоздании кластера (этап 2, шаг 11)
+- Критерий этапа (образ отдаёт страницу): docker на нодах отсутствует (containerd),
+  проверять через kubectl run тестового пода с образом + port-forward, либо
+  любой другой способ вне кластера
 
 
 ## 9. Этап 4. Мониторинг + деплой (репо diploma-k8s)
 
+### ПЛАН
 - helm install kube-prometheus-stack
 - Grafana наружу: Service type=LoadBalancer (проще, без Ingress-контроллера);
   задание требует Ingress - при придирке добавляем ingress-nginx и Ingress
@@ -414,6 +506,12 @@ control-plane node-1.
 - Критерий: Grafana открывается и показывает дашборды K8s, приложение
   открывается по IP LB, в Actions есть успешный apply
 - Статус: НЕ НАЧАТ
+
+### ПРОЦЕСС
+- Репо diploma-k8s создан (public, пустой, без README/gitignore/license), наличие подтверждено
+- Secret KUBECONFIG_B64 записан в diploma-k8s; секрет привязан к текущему
+  кластеру и обнуляется при destroy - после каждого пересоздания кластера
+  обновлять заново (этап 2, шаг 11)
 
 ## 10. Этап 5. CI/CD (репо diploma-app, .github/workflows/)
 
@@ -432,6 +530,11 @@ control-plane node-1.
 - Этапы: 1 -> 2 -> 3 -> 4 -> 5. Этап 3 можно делать параллельно с 1-2.
 - После каждого этапа: обновить раздел "Статус" соответствующего этапа
   в этом файле, сложить скриншоты в img\ корня репо сдачи, заполнить README этапа.
+- Скриншоты этапа снимаются НЕ во время выполнения этапа, а после его
+  успешного завершения, во время следующего выполнения этого этапа.
+  Ассистент перечисляет список снимков этапа, пользователь подтверждает
+  получение скриншотов, после этого в разделе этапа кэша пишется строка,
+  что скриншоты сделаны и сохранены в отчёт.
 
 ## 12. Ссылки и ресурсы
 пример выполнения заданий
