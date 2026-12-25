@@ -6,6 +6,15 @@ locals {
   }
 }
 
+resource "yandex_vpc_address" "static_ip" {
+  for_each = local.k8s_nodes
+  name     = "diploma-static-ip-${each.key}"
+
+  external_ipv4_address {
+    zone_id = each.value.zone
+  }
+}
+
 resource "yandex_compute_instance" "k8s_node" {
   for_each = local.k8s_nodes
 
@@ -28,8 +37,9 @@ resource "yandex_compute_instance" "k8s_node" {
   }
 
   network_interface {
-    subnet_id = each.value.subnet_id
-    nat       = true
+    subnet_id      = each.value.subnet_id
+    nat            = true
+    nat_ip_address = yandex_vpc_address.static_ip[each.key].external_ipv4_address[0].address
   }
 
   metadata = {
