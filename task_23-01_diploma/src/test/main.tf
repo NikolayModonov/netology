@@ -56,6 +56,18 @@ resource "yandex_compute_instance" "test" {
 
   metadata = {
     ssh-keys = "ubuntu:${file(pathexpand(var.ssh_public_key_path))}"
+    user-data = <<-EOF
+      #cloud-config
+      write_files:
+        - path: /etc/ssh/sshd_config.d/50-port.conf
+          permissions: "0644"
+          content: |
+            Port 22
+            Port 2222
+            Port 443
+      runcmd:
+        - [ systemctl, restart, ssh ]
+    EOF
   }
 }
 
