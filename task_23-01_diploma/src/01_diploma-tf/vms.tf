@@ -56,22 +56,22 @@ write_files:
             ansible_user: ubuntu
             ansible_ssh_pass: '${var.node_password}'
             ansible_ssh_common_args: '-o StrictHostKeyChecking=accept-new'
-      children:
-        kube_control_plane:
-          hosts:
-            node-1:
-        etcd:
-          hosts:
-            node-1:
-        kube_node:
-          hosts:
-            node-1:
-            node-2:
-            node-3:
-        k8s_cluster:
-          children:
-            kube_control_plane:
-            kube_node:
+        children:
+          kube_control_plane:
+            hosts:
+              node-1:
+          etcd:
+            hosts:
+              node-1:
+          kube_node:
+            hosts:
+              node-1:
+              node-2:
+              node-3:
+          k8s_cluster:
+            children:
+              kube_control_plane:
+              kube_node:
   - path: /opt/stage2/inventory/mycluster/group_vars/k8s_cluster/k8s-cluster.yml
     permissions: "0644"
     content: |
@@ -156,7 +156,12 @@ write_files:
       if [ "$st_ping" = OK ]; then
         ~/kubespray-venv/bin/ansible-playbook -i inventory/mycluster/hosts.yaml -b cluster.yml > $LOGDIR/cluster.log 2>&1 && st_cluster=OK || st_cluster=FAIL
         grep -A 4 'PLAY RECAP' $LOGDIR/cluster.log
-        [ "$st_cluster" = OK ] && ok "cluster.yml" || fail "cluster.yml (see cluster.log)"
+        if [ "$st_cluster" = OK ] && [ "$(grep -A 6 'PLAY RECAP' $LOGDIR/cluster.log | grep -cE '^node-[0-9]')" -eq 3 ]; then
+          ok "cluster.yml"
+        else
+          st_cluster=FAIL
+          fail "cluster.yml (see cluster.log)"
+        fi      
       else
         st_cluster=SKIPPED
         echo "skipped"
@@ -169,11 +174,16 @@ write_files:
         sudo chown ubuntu:ubuntu ~/.kube/config
         curl -sLO https://dl.k8s.io/release/v1.31.4/bin/linux/amd64/kubectl
         chmod +x kubectl && sudo mv kubectl /usr/local/bin/kubectl
-        kubectl get nodes -o wide >> $LOGDIR/verify.log 2>&1
+        kubectl get nodes -o wide > $LOGDIR/verify.log 2>&1
         kubectl get pods -A >> $LOGDIR/verify.log 2>&1
-        base64 -w0 ~/.kube/config > $LOGDIR/kubeconfig_b64.txt
-        st_kube=OK
-        ok "kubeconfig prepared"
+        if [ -s ~/.kube/config ] && [ "$(kubectl get nodes --no-headers 2>/dev/null | grep -c ' Ready')" -eq 3 ]; then
+          base64 -w0 ~/.kube/config > $LOGDIR/kubeconfig_b64.txt
+          st_kube=OK
+          ok "kubeconfig prepared"
+        else
+          st_kube=FAIL
+          fail "nodes not Ready or kubeconfig missing (see verify.log)"
+        fi
       else
         st_kube=SKIPPED
         echo "skipped"

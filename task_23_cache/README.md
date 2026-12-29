@@ -121,7 +121,8 @@
   прописан - он не создан или его наличие не подтверждено.
   Ассистент не считает репозиторий существующим без такой записи.
 - Текст для кэша предоставляется цельными блоками кода markdown.
-  Такой блок можно копировать и вставлять целиком, Пользователь не
+  Пример такого блока был в "Правилах ответа ИИ". 
+- Блок можно копировать и вставлять только целиком, Пользователь не
   должен делить блок на части самостоятельно. Блоков в ответе может
   быть несколько.
 - Замена существующего текста кэша оформляется двумя целыми блоками:
@@ -818,29 +819,93 @@ KUBECONFIG_B64 в обоих репо (секреты протухли посл�
 - Скриншоты этапа 2 сняты с расширением .jpg - привести img\ к единому виду (пересохранить в .png по правилу раздела 2).
 - Имена скриншотов ассистент выдаёт БЕЗ расширения, каждое имя - отдельным блоком кода 
   (в интерфейсе есть кнопка Скопировать).
-- ПЛАН БЛИЖАЙШЕГО СЕАНСА (текущая работа, весь проект, выполнять строго по порядку,
-  действует ОДНОКРАТНО: после подтверждения выполнения всех пунктов блок плана
-  целиком удаляется из кэша):
-  1. Правка diploma-tf: в vms.tf добавить 3 ресурса yandex_vpc_address
-     (тип STATIC, зоны ru-central1-a/e/d) и привязать их к node-1/2/3.
-     terraform apply -auto-approve пересоздаст ВМ (смена nat_ip форсирует
-     replace) - это принято. Записать новые outputs (IP изменятся).
-  2. Полный этап 2 по шагам 1-11 кэша, ПОСЛЕДНИЙ раз:
-     - шаг 4 (inventory) дополнить созданием
-       group_vars/k8s_cluster/k8s-cluster.yml:
-       supplementary_addresses_in_ssl_keys: [публичный статический IP
-       node-1 из outputs], helm_enabled: true, ingress_nginx_enabled: true,
-       ingress_nginx_host_network: true
-     - helm вручную из шага 9 НЕ ставить (ставит cluster.yml)
-  3. KUBECONFIG_B64 в Secrets diploma-k8s и diploma-app - финальная версия,
-     после stop/start ВМ не протухает
-  4. Скриншоты: 23-01_2_secret_diploma-k8s и 23-01_2_secret_diploma-app
-     (страница Secrets со строкой KUBECONFIG_B64, значение скрыто) -
-     перезаписать существующие в img\, имена без расширения
-  5. В конце сеанса: yc compute instance stop всех трёх нод, НЕ destroy
-     (destroy - только после защиты диплома)
-  - Долгие операции этапа 2: cluster.yml 15-40 мин, pip 3-5 мин -
-    соблюдать правило напоминаний из раздела 6
+- СТАТУС ЭТАПА 2 ПОСЛЕ СЕАНСА ДИАГНОСТИКИ (29 дек) и план следующего
+  сеанса. Старый план (удалён выше) ВЫПОЛНЕН ЧАСТИЧНО, итоги:
+
+Итоги проверки прошлого прогона (apply 27 дек):
+- terraform apply успешен: 8 ресурсов (3 ВМ + 3 статических IP
+  diploma-static-ip-node-1/2/3 + подсети s2/s3)
+- Актуальные IP: node-1 89.169.143.173, node-2 153.51.116.138,
+  node-3 81.26.176.156; приватные фиксированные 10.10.1/2/3.10.
+  id ВМ: fhm6o3qsnbbksnfpuk5v, bg08bon8nmc811u0im3a,
+  fv44lns5uvsau25f562t
+- stage2.sh отработал 27 дек 22:40, summary.log - все ступени =OK,
+  но это ЛОЖЬ: cluster.yml завершился за 0,2 с, все play
+  "skipping: no hosts matched", в recap только node-1 ok=3.
+  Кластер НЕ собран: ~/.kube/config нет, verify.log - kubectl
+  localhost:8080 refused, kubeconfig_b64.txt пустой (0 байт)
+- Причина: в hosts.yaml (user-data из vms.tf) children: стоял на
+  уровне all:, а не внутри него. Ansible делал группы пустыми;
+  ping при этом шёл (узлы в all) - ложный nodes_ping=OK
+- Баг stage2.sh: =OK ставится по коду возврата ansible (exit 0 и на
+  "no hosts matched"), в шаге kubeconfig OK безусловно
+
+Сделано в этом сеансе:
+- Доступ к node-1 получен через web-SSH консоль ЯО. SSH из домашней
+  сети не работает; через VPN симптом "Connection closed" - данные
+  туннель не доставляет
+- get-serial-port-output НЕ работает на STOPPED инстансе
+  (FailedPrecondition), на RUNNING работает. Консоль гипервизора ЯО
+  не работает: нет metadata serial-port-enabled
+- hosts.yaml на node-1 исправлен (children вложен в all, бэкап
+  hosts.yaml.bak), ansible-inventory --graph - группы верны
+- group_vars проверены: supplementary_addresses_in_ssl_keys -
+  89.169.143.173 (актуальный IP), helm_enabled, ingress_nginx_enabled,
+  ingress_nginx_host_network = true
+- node-2 и node-3 подняты, ansible ping - 3 SUCCESS pong
+- cluster.yml запущен вручную на node-1 (nohup, лог ~/cluster.log,
+  старт ~21:10 29 дек)
+- Создан ~/watcher.sh: ждёт PLAY RECAP в ~/cluster.log; при успехе
+  (3 ноды в recap, 0 failed/unreachable) гасит node-2/3 через
+  sshpass (пароль берёт из hosts.yaml) и затем node-1; при неуспехе
+  оставляет включёнными. Лог ~/watcher.log. ЗАПУСК вотчера
+  (nohup ~/watcher.sh ...) подтверждения не получил - возможно
+  НЕ запущен, тогда ноды сами не выключатся
+
+Правки в vms.tf (внесены в код локально, apply НЕ делать до защиты
+диплома - пересоздаст рабочие ВМ; применять при будущих пересозданиях):
+- user_data_node1: блок children: в hosts.yaml сдвинут на 2 пробела
+  внутрь all: - устранена корневая причина
+- stage2.sh шаг 8: успех = 3 ноды в PLAY RECAP, иначе FAIL
+- stage2.sh шаг 9: b64 и OK только при непустом ~/.kube/config и
+  3 Ready в kubectl get nodes; verify.log пишется заново
+
+Информация от Заказчика, добавленная в контекст (не хватало в начале):
+- Полный текст vms.tf: inventory пишется в
+  /opt/stage2/inventory/mycluster/hosts.yaml, group_vars в
+  /opt/stage2/inventory/mycluster/group_vars/k8s_cluster/,
+  stage2.sh в /opt/stage2/stage2.sh; пароль нод через var.node_password
+  (chpasswd), ssh_pwauth false, sshd-дропин Match Address 10.10.0.0/16
+- stage2.sh: apt python3-venv python3-pip git curl sshpass; clone
+  kubespray v2.26.0; копирование инвентаря из /opt/stage2; venv+pip
+  (requirements.txt + ruamel.yaml, лог pip.log); ожидание пинга до
+  30 попыток x 15 с; cluster.yml с -b; kubeconfig = cp
+  /etc/kubernetes/admin.conf; kubectl v1.31.4; verify в verify.log
+  (get nodes -o wide, get pods -A); base64 -w0 в kubeconfig_b64.txt;
+  shutdown node-1 в конце при любом исходе
+- Хронология прошлого сеанса: node-1 выключилась сама - штатный финал
+  stage2.sh 27 дек 22:40 (не сбой); node-2/3 остановлены Заказчиком
+  через 5-9 ч после создания
+- Локальный путь репо сдачи:
+  C:\Users\User\Documents\_EDU\_netology\github\netology\task_23-01_diploma
+
+Где остановились:
+- cluster.yml идёт на node-1 (15-40 мин от старта ~21:10 29 дек).
+  Ожидание: при успехе все 3 ноды уйдут в STOPPED сами
+
+Что дальше (следующий сеанс):
+1. yc compute instance list: все 3 STOPPED = успех; RUNNING = вотчер
+   не запущен или прогон упал - разбирать ~/watcher.log и
+   ~/cluster.log (recap) на node-1
+2. При успехе: поднять ноды, kubectl get nodes (3 Ready) и
+   kubectl get pods -A на node-1, base64 -w0 ~/.kube/config ->
+   KUBECONFIG_B64 в Secrets diploma-k8s и diploma-app, скриншоты
+   23-01_2_* по правилам раздела 11
+3. Затем: этап 3 по плану (остался критерий отдачи страницы),
+   этап 4 по плану, этап 5 по плану
+4. destroy - только после защиты диплома; до этого ВМ гасить
+   yc compute instance stop
+   
 
 
 
