@@ -71,7 +71,8 @@
   запрещено применять! 
 - Если список команд можно скопировать и вставить в консоль целиком, он 
   оформляется в одном многострочном блоке кода, одна команда на строку.
-- В конце каждого блока команд для консолидолжен быть энтер и пробел.
+- В конце каждого блока команд для консоли - 4 энтера: при вставке
+  блока целиком команды визуально отделяются в консоли.
 - Обрыв означает, что Пользователь прервал ИИ, когда ИИ делал не то,
   что приказано. При обрыве в следующем ответе запрещено продолжать
   или совершать любые действия, кроме явного приказа Пользователя
@@ -522,9 +523,19 @@ src/01_diploma-tf/
 
 ### ПРОЦЕСС
 
-- Статус этапа: ЗАВЕРШЁН (кластер, Secrets, скриншоты сделаны). 
-- Осталось: создать и заполнить репо diploma-ansible (inventory hosts.yaml) -
-  наличие этого репо не подтверждено.
+- Статус этапа: ЗАВЕРШЁН. Кластер собран заново: 3 ноды Ready
+  v1.30.4 (containerd), все поды Running, CrashLoopBackOff нет,
+  ingress-nginx контроллеры подняты (group_vars применились),
+  helm v3.15.4 установлен cluster.yml (helm_enabled: true).
+- KUBECONFIG_B64 обновлён в Secrets diploma-k8s и diploma-app,
+  привязан к текущему кластеру (обновлять после каждого
+  пересоздания).
+- Скриншоты сняты и сохранены в img\: 23-01_2_inventory_hosts,
+  23-01_2_ansible_ping, 23-01_2_cluster_recap, 23-01_2_kubectl_nodes,
+  23-01_2_kubectl_pods, 23-01_2_secret_diploma-k8s,
+  23-01_2_secret_diploma-app (.jpg).
+- Осталось: создать и заполнить репо diploma-ansible (inventory
+  hosts.yaml, group_vars) - наличие репо не подтверждено.
 - Все команды выполняются в PowerShell на десктопе, переменные сессии
   задаются после каждого apply из актуальных outputs (живут в текущей сессии):
 
@@ -628,13 +639,13 @@ fatal в середине лога - ретраи и ignored, норма):
 ssh -i $netologyKey ubuntu@$netologyNode1 "grep -A 4 'PLAY RECAP' ~/cluster.log"
 +++
 
-Шаг 9. kubeconfig (kubeconfig_localhost в v2.26 выключен, artifacts пуст -
-брать /etc/kubernetes/admin.conf) и установка kubectl + helm:
+Шаг 9. kubeconfig и kubectl (kubeconfig_localhost в v2.26 выключен,
+artifacts пуст - брать /etc/kubernetes/admin.conf). Helm отдельно
+не ставится: устанавливается cluster.yml (helm_enabled: true):
 
 +++bash
 ssh -i $netologyKey ubuntu@$netologyNode1 "mkdir -p ~/.kube && sudo cp /etc/kubernetes/admin.conf ~/.kube/config && sudo chown ubuntu:ubuntu ~/.kube/config"
 ssh -i $netologyKey ubuntu@$netologyNode1 "curl -sLO https://dl.k8s.io/release/v1.31.4/bin/linux/amd64/kubectl && chmod +x kubectl && sudo mv kubectl /usr/local/bin/kubectl"
-ssh -i $netologyKey ubuntu@$netologyNode1 "curl -s https://get.helm.sh/helm-v3.16.4-linux-amd64.tar.gz | tar xz && sudo mv linux-amd64/helm /usr/local/bin/helm && rm -rf linux-amd64"
 +++
 
 Шаг 10. Критерии этапа (3 Ready, все поды Running, CrashLoopBackOff нет):
@@ -682,9 +693,69 @@ KUBECONFIG_B64 записан в Secrets diploma-k8s и diploma-app
 README отчёта дополнен разделом Этап 2, скриншоты этапов 1 и 2
 оформлены относительными ссылками с подписями. Файлы скриншотов
 на диске в формате .jpg - в ссылках README расширение .jpg.
-Следующий сеанс: terraform apply, шаги 1-11 заново, обновление
-KUBECONFIG_B64 в обоих репо (секреты протухли после destroy).
+Прогон выше - история успешного прогона до пересоздания кластера.
+Актуальное состояние и шаги - в блоках "Состояние облака (вечер
+30 дек)" и ниже. Ручные шаги 1-9 заменены stage2.sh (раздел 1.10).
 
+
+
+Состояние облака (вечер 30 дек):
+- node-1/2/3 RUNNING. Статические IP: node-1 89.169.143.173,
+  node-2 153.51.116.138, node-3 81.26.176.156; приватные
+  фиксированные 10.10.1/2/3.10. id ВМ: fhm6o3qsnbbksnfpuk5v,
+  bg08bon8nmc811u0im3a, fv44lns5uvsau25f562t
+- SSH с десктопа на node-1 работает; доступ node-1 -> node-2/3
+  по приватным IP работает (ansible ping - 3 SUCCESS pong)
+- Бакет state жив. Этап 3: образ nmodonov/diploma-app:latest в
+  DockerHub подтверждён, критерий отдачи страницы не выполнен
+
+Прогон 1 (29 дек, ручной запуск ~21:10, лог ~/cluster.log):
+- Умер на этапе скачивания образов: node-2 UNREACHABLE по ssh
+  к 10.10.2.10, NO MORE HOSTS LEFT; recap: node-1 ok=337,
+  node-2 ok=284 unreachable=1, node-3 ok=285, failed=0 у всех
+- Кластер не собран. Наследие прогона: на всех нодах установлены
+  containerd, kubeadm, kubectl, crictl, nerdctl, runc
+
+Проверка node-1 перед прогоном 2 (30 дек):
+- /etc/kubernetes/admin.conf отсутствует, ~/.kube пуст,
+  pki -> /etc/kubernetes/ssl есть частично
+- kubelet.service не установлен, 6443 не слушает, kubectl
+  стучится на localhost:8080 (refused)
+- crictl ps -a пуст, процессов kube нет, helm отсутствует
+
+Прогон 2 (30 дек, ~19:40, та же nohup-команда cluster.yml):
+- Перед запуском ansible ping - 3 SUCCESS pong
+- Завершён ~19:49 (в логе есть PLAY RECAP, ansible-playbook
+  процессов нет). Содержимое recap НЕ просмотрено, факт сборки
+  кластера НЕ проверен - проверка первым шагом
+- Лог ~/cluster.log перезаписан прогоном 2, лог прогона 1
+  утерян. Общий тайминг прогона 2 - 0:09:48
+
+Вотчер прошлого сеанса (~/watcher.sh на node-1):
+- Запуск вотчера подтверждения не получил. При успехе прогона
+  он гасит node-2/3 через sshpass, затем node-1. Если после
+  прогона 2 ноды сами ушли в STOPPED - это вотчер, не сбой
+
+Что дальше:
+1. Репо diploma-ansible: создать и заполнить (inventory hosts.yaml,
+   group_vars) - часть задания этапа 2
+2. Этап 3: критерий отдачи страницы (kubectl run тестового пода
+   + port-forward), затем этап 4, этап 5
+3. destroy - только после защиты диплома; до этого ВМ гасить
+   yc compute instance stop
+
+Справочно (для будущих пересозданий кластера):
+- Правки в vms.tf внесены локально, apply НЕ делать до защиты
+  диплома - пересоздаст рабочие ВМ: блок children: в hosts.yaml
+  (user_data_node1) сдвинут внутрь all:; stage2.sh шаг 8 -
+  успех = 3 ноды в recap; шаг 9 - b64 и OK только при непустом
+  kubeconfig и 3 Ready
+- stage2.sh: inventory в /opt/stage2/inventory/mycluster/
+  hosts.yaml, group_vars в .../group_vars/k8s_cluster/,
+  логи в /var/log/stage2/, пароль нод через var.node_password
+  (chpasswd), ssh_pwauth false, shutdown node-1 в конце
+- Локальный путь репо сдачи:
+  C:\Users\User\Documents\_EDU\_netology\github\netology\task_23-01_diploma
 
 ### УЧЕСТЬ!
 
@@ -694,8 +765,8 @@ KUBECONFIG_B64 в обоих репо (секреты протухли посл�
   всё равно висит - Ctrl+C, процесс на ВМ выживает
 - pgrep -f самозахватывается (паттерн входит в его же командную строку) -
   проверять процессы через ps aux | grep -c '[a]nsible-playbook'
-- Прогон cluster.yml предыдущего сеанса умер на этапе etcd (~12 мин, 277КБ лога):
-  при смерти без recap - перезапуск той же командой, докачка образов ускоряет повтор
+- Прогон cluster.yml, умерший без recap, - перезапуск той же командой,
+  докачка образов ускоряет повтор
 - apt на ВМ: sudo NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive apt install -y
 - Долгие pip-установки в фоне: nohup pip3 install ... > /tmp/pip-install.log 2>&1 &
   (PID: $!). В не-tty pip прогресс не показывает - выглядит как
@@ -706,11 +777,8 @@ KUBECONFIG_B64 в обоих репо (секреты протухли посл�
 - Пользователь на ВМ - ubuntu. hostname на ВМ возвращает id ВМ,
   а не node-1/2/3 - это норма ЯО
 - kubeconfig НЕ хранить в репо
-- Скриншоты этапа 2 сняты и сохранены в img\: 
-  23-01_2_inventory_hosts (вывод cat ~/kubespray/inventory/mycluster/hosts.yaml - 
-  полный inventory с 3 нодами, node-1 в kube_control_plane и etcd, все 3 в kube_node), 
-  23-01_2_ansible_ping (вывод ansible all -m ping - 3 ноды, SUCCESS, ping: pong).
-- Дополнение этапа 2 (одноразово, при последнем прогоне cluster.yml):
+- Дополнение этапа 2 (group_vars внесены, действуют при каждом
+  прогоне cluster.yml):
   - В inventory создать group_vars/k8s_cluster/k8s-cluster.yml с
     переопределениями:
     supplementary_addresses_in_ssl_keys: публичный статический IP node-1
@@ -750,8 +818,8 @@ KUBECONFIG_B64 в обоих репо (секреты протухли посл�
 
 
 ### ПРОЦЕСС
-- Статус: В ПРОЦЕССЕ (сборка и пуш образа подтверждены, остался критерий
-  отдачи страницы)
+- Статус: ЗАВЕРШЁН. Сборка и пуш образа подтверждены, критерий
+  отдачи страницы выполнен
 - Репо diploma-app создан (public, без README/gitignore/license), наличие
   подтверждено; файлы: index.html, nginx.conf, Dockerfile (nginx:stable-alpine),
   .github/workflows/build.yml (workflow_dispatch, build-push-action,
@@ -759,13 +827,12 @@ KUBECONFIG_B64 в обоих репо (секреты протухли посл�
 - Secrets репо: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (подтверждены)
 - Workflow build-and-push: run #1 Success, образ nmodonov/diploma-app:latest
   в DockerHub подтверждён (проверка через hub.docker.com API)
-- Остался критерий этапа: образ отдаёт страницу (kubectl run тестового пода
-  с образом + port-forward, docker на нодах отсутствует)
+- Критерий этапа выполнен: тестовый под test-app из образа
+  nmodonov/diploma-app:latest запущен (kubectl run, Running на node-2),
+  на node-1 kubectl port-forward 8080:80 + curl вернул страницу
+  Diploma App. Скриншот снят: img\23-01_3_app_page.png
 - KUBECONFIG_B64 - секрет кластера, в этом этапе не фиксируется: обновляется
   при каждом пересоздании кластера (этап 2, шаг 11)
-- Критерий этапа (образ отдаёт страницу): docker на нодах отсутствует (containerd),
-  проверять через kubectl run тестового пода с образом + port-forward, либо
-  любой другой способ вне кластера
 
 
 
@@ -809,107 +876,69 @@ KUBECONFIG_B64 в обоих репо (секреты протухли посл�
   Напоминание дважды: перед началом Этапа 1 и перед началом Этапа 2
 - После каждого этапа: обновить раздел "Статус" соответствующего этапа
   в этом файле, сложить скриншоты в img\ корня репо сдачи, заполнить README этапа.
-- Скриншоты этапа снимаются НЕ во время выполнения этапа, а после его
-  успешного завершения, во время следующего выполнения этого этапа.
-  Ассистент перечисляет список снимков этапа, пользователь подтверждает
-  получение скриншотов, после этого в разделе этапа кэша пишется строка,
-  что скриншоты сделаны и сохранены в отчёт.
+- Скриншоты: сразу ПОСЛЕ успешного выполнения команды ассистент
+  отдельным сообщением сообщает, что нужен скрин, выдаёт имя файла
+  без расширения и ждёт подтверждения, что скрин сделан; только
+  после подтверждения продолжает работу. После подтверждения в
+  разделе этапа кэша пишется строка, что скриншот сделан.
 - Имена скриншотов ассистент выдаёт БЕЗ расширения (.png/.jpg не писать), 
   каждое имя - отдельным блоком кода (в интерфейсе есть кнопка Скопировать). 
 - Скриншоты этапа 2 сняты с расширением .jpg - привести img\ к единому виду (пересохранить в .png по правилу раздела 2).
-- Имена скриншотов ассистент выдаёт БЕЗ расширения, каждое имя - отдельным блоком кода 
-  (в интерфейсе есть кнопка Скопировать).
-- СТАТУС ЭТАПА 2 ПОСЛЕ СЕАНСА ДИАГНОСТИКИ (29 дек) и план следующего
-  сеанса. Старый план (удалён выше) ВЫПОЛНЕН ЧАСТИЧНО, итоги:
-
-Итоги проверки прошлого прогона (apply 27 дек):
-- terraform apply успешен: 8 ресурсов (3 ВМ + 3 статических IP
-  diploma-static-ip-node-1/2/3 + подсети s2/s3)
-- Актуальные IP: node-1 89.169.143.173, node-2 153.51.116.138,
-  node-3 81.26.176.156; приватные фиксированные 10.10.1/2/3.10.
-  id ВМ: fhm6o3qsnbbksnfpuk5v, bg08bon8nmc811u0im3a,
-  fv44lns5uvsau25f562t
-- stage2.sh отработал 27 дек 22:40, summary.log - все ступени =OK,
-  но это ЛОЖЬ: cluster.yml завершился за 0,2 с, все play
-  "skipping: no hosts matched", в recap только node-1 ok=3.
-  Кластер НЕ собран: ~/.kube/config нет, verify.log - kubectl
-  localhost:8080 refused, kubeconfig_b64.txt пустой (0 байт)
-- Причина: в hosts.yaml (user-data из vms.tf) children: стоял на
-  уровне all:, а не внутри него. Ansible делал группы пустыми;
-  ping при этом шёл (узлы в all) - ложный nodes_ping=OK
-- Баг stage2.sh: =OK ставится по коду возврата ansible (exit 0 и на
-  "no hosts matched"), в шаге kubeconfig OK безусловно
-
-Сделано в этом сеансе:
-- Доступ к node-1 получен через web-SSH консоль ЯО. SSH из домашней
-  сети не работает; через VPN симптом "Connection closed" - данные
-  туннель не доставляет
-- get-serial-port-output НЕ работает на STOPPED инстансе
-  (FailedPrecondition), на RUNNING работает. Консоль гипервизора ЯО
-  не работает: нет metadata serial-port-enabled
-- hosts.yaml на node-1 исправлен (children вложен в all, бэкап
-  hosts.yaml.bak), ansible-inventory --graph - группы верны
-- group_vars проверены: supplementary_addresses_in_ssl_keys -
-  89.169.143.173 (актуальный IP), helm_enabled, ingress_nginx_enabled,
-  ingress_nginx_host_network = true
-- node-2 и node-3 подняты, ansible ping - 3 SUCCESS pong
-- cluster.yml запущен вручную на node-1 (nohup, лог ~/cluster.log,
-  старт ~21:10 29 дек)
-- Создан ~/watcher.sh: ждёт PLAY RECAP в ~/cluster.log; при успехе
-  (3 ноды в recap, 0 failed/unreachable) гасит node-2/3 через
-  sshpass (пароль берёт из hosts.yaml) и затем node-1; при неуспехе
-  оставляет включёнными. Лог ~/watcher.log. ЗАПУСК вотчера
-  (nohup ~/watcher.sh ...) подтверждения не получил - возможно
-  НЕ запущен, тогда ноды сами не выключатся
-
-Правки в vms.tf (внесены в код локально, apply НЕ делать до защиты
-диплома - пересоздаст рабочие ВМ; применять при будущих пересозданиях):
-- user_data_node1: блок children: в hosts.yaml сдвинут на 2 пробела
-  внутрь all: - устранена корневая причина
-- stage2.sh шаг 8: успех = 3 ноды в PLAY RECAP, иначе FAIL
-- stage2.sh шаг 9: b64 и OK только при непустом ~/.kube/config и
-  3 Ready в kubectl get nodes; verify.log пишется заново
-
-Информация от Заказчика, добавленная в контекст (не хватало в начале):
-- Полный текст vms.tf: inventory пишется в
-  /opt/stage2/inventory/mycluster/hosts.yaml, group_vars в
-  /opt/stage2/inventory/mycluster/group_vars/k8s_cluster/,
-  stage2.sh в /opt/stage2/stage2.sh; пароль нод через var.node_password
-  (chpasswd), ssh_pwauth false, sshd-дропин Match Address 10.10.0.0/16
-- stage2.sh: apt python3-venv python3-pip git curl sshpass; clone
-  kubespray v2.26.0; копирование инвентаря из /opt/stage2; venv+pip
-  (requirements.txt + ruamel.yaml, лог pip.log); ожидание пинга до
-  30 попыток x 15 с; cluster.yml с -b; kubeconfig = cp
-  /etc/kubernetes/admin.conf; kubectl v1.31.4; verify в verify.log
-  (get nodes -o wide, get pods -A); base64 -w0 в kubeconfig_b64.txt;
-  shutdown node-1 в конце при любом исходе
-- Хронология прошлого сеанса: node-1 выключилась сама - штатный финал
-  stage2.sh 27 дек 22:40 (не сбой); node-2/3 остановлены Заказчиком
-  через 5-9 ч после создания
-- Локальный путь репо сдачи:
-  C:\Users\User\Documents\_EDU\_netology\github\netology\task_23-01_diploma
-
-Где остановились:
-- cluster.yml идёт на node-1 (15-40 мин от старта ~21:10 29 дек).
-  Ожидание: при успехе все 3 ноды уйдут в STOPPED сами
-
-Что дальше (следующий сеанс):
-1. yc compute instance list: все 3 STOPPED = успех; RUNNING = вотчер
-   не запущен или прогон упал - разбирать ~/watcher.log и
-   ~/cluster.log (recap) на node-1
-2. При успехе: поднять ноды, kubectl get nodes (3 Ready) и
-   kubectl get pods -A на node-1, base64 -w0 ~/.kube/config ->
-   KUBECONFIG_B64 в Secrets diploma-k8s и diploma-app, скриншоты
-   23-01_2_* по правилам раздела 11
-3. Затем: этап 3 по плану (остался критерий отдачи страницы),
-   этап 4 по плану, этап 5 по плану
-4. destroy - только после защиты диплома; до этого ВМ гасить
-   yc compute instance stop
-   
-
 
 
 
 ## 12. Ссылки и ресурсы
 пример выполнения заданий
 https://github.com/irbis36/FOPS-35-gitlab-hw/tree/main/diplom
+
+
+
+## 13. Q&A курса (страница вопросов диплома) - релевантное нашей инфре
+
+- ingress НЕ обязателен для зачёта; gitignore должен исключать
+  .terraform и tfstate (эксперты: Булат Замилов, Евгений Мисяков).
+  Наш ingress уже включён - держим как "на отлично", но при проблемах
+  можно не добивать
+- supplementary_addresses_in_ssl_keys: [внешний IP node-1] работает
+  ТОЛЬКО после перезапуска установки кластера (перегенерация
+  сертификатов). У нас переменная уже в group_vars - актуальный
+  перезапуск cluster.yml её применит. Проверка: доступ к API
+  с десктопа по публичному IP node-1 (порт 6443)
+- Требование "доступ к ресурсам из Интернета": наружу выводим только
+  сервисы (приложение, Grafana). Управляющий API кубера наружу
+  выводить не требуется (ответ Булата Замилова про приватную сеть)
+- Публикация сервиса в self-hosted k8s (без cloud-controller):
+  варианты - MetalLB, haproxy+keepalived, NodePort ("костыль"),
+  NLB ЯО с target group нод + ingress внутри кластера.
+  Наш план (ingress-nginx hostNetwork на воркерах, порт 80) им не
+  противоречит; NLB+ingress - запасной вариант
+- containerd зеркала DockerHub: если образы не тянутся с нод -
+  в kubespray group_vars containerd.yml:
+  containerd_registries_mirrors (prefix docker.io, mirror
+  https://dockerhub.timeweb.cloud). Запасное решение на случай
+  сетевых проблем с docker.io (у нас registry.terraform.io уже
+  ограничен - аналогичный риск)
+- Terraform: backend endpoint deprecated с TF 1.6 (нужен endpoints.s3
+  = https://storage.yandexcloud.net) - у нас уже так. Зеркало
+  terraform-mirror.yandexcloud.net периодически лежит (503);
+  запасное зеркало провайдера: https://registry.comcloud.xyz -
+  пригодится для CI-terraform на этапе 4
+- ci/cd-terraform через GitHub Actions разрешён экспертом ("любую
+  CI/CD систему") - Atlantis/TFC не нужны, наше решение валидно
+- Запуск kubespray с ноды в облаке и внешние IP у всех нод -
+  допустимо в дипломе (эксперт Кирилл Попов)
+- Зоны ru-central1-c и d периодически недоступны/деградируют
+  (миграция, сбои). У нас node-3 в зоне d - при пересоздании ВМ
+  возможны проблемы создания в d; запасной вариант - перенести в a
+- Эксперт про проверку: постоянно живые стенды при проверке НЕ
+  критичны, достаточно скриншотов и README - но решает свой
+  дипломный руководитель. Уточнить у своего до решения об
+  уничтожении инфры после защиты
+- SA/бакет созданные вне TF (кли) - допустимо ("проблема курицы и
+  яйца" - эксперт разрешил создавать через cli) - подтверждает наше
+  решение раздела 3
+- Секреты для CI - через переменные окружения / Secrets CI-системы
+  (TF_VAR_<имя>) - подтверждает нашу схему GitHub Secrets
+
+
+## 14. Временный раздел для сохранения текущей сырой информации
