@@ -5,6 +5,15 @@
 
 Этапы:
 
+1. [Облачная инфраструктура (Terraform)](#этап-1-облачная-инфраструктура)
+2. [Kubernetes кластер (Kubespray + Ansible)](#этап-2-kubernetes-кластер)
+3. [Тестовое приложение (nginx + Docker)](#этап-3-тестовое-приложение)
+4. [Мониторинг и деплой приложения (kube-prometheus-stack)](#этап-4-мониторинг-и-деплой-приложения-kube-prometheus-stack)
+5. [CI/CD (GitHub Actions)](#этап-5-cicd-github-actions)
+
+
+Этапы:
+
 1. Облачная инфраструктура (Terraform)
 2. Kubernetes кластер (Kubespray + Ansible)
 3. Тестовое приложение (nginx + Docker)
