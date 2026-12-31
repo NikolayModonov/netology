@@ -190,3 +190,10 @@ S3-бакете.
 
   ![23-01_3_dockerhub_image](img/23-01_3_dockerhub_image.png) 
   
+
+
+## Этап 4. Мониторинг и деплой приложения kube-prometheus-stack
+
+
+
+## Этап 5. CI/CD (GitHub Actions)
