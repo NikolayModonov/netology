@@ -85,7 +85,7 @@ S3-бакете.
 5. ansible-playbook cluster.yml - развёртывание кластера, PLAY RECAP: у всех 
   нод failed=0 unreachable=0.
 6. kubeconfig взят с node-1 (/etc/kubernetes/admin.conf), на node-1 
-  установлены kubectl v1.31.4 и helm v3.15.4.
+  установлены kubectl и helm.
 7. Критерий: kubectl get nodes - 3 ноды Ready (v1.30.4, containerd), 
   kubectl get pods -A - все поды Running, CrashLoopBackOff нет.
 8. kubeconfig закодирован в base64 и записан в GitHub Secrets KUBECONFIG_B64 
@@ -96,11 +96,15 @@ S3-бакете.
 
 Скриншоты:
 
-- [23-01_2_inventory_hosts](img/23-01_2_inventory_hosts.png) -
+Скриншоты:
+
+Скриншоты:
+
+- [23-01_2_inventory_hosts](img/23-01_2_inventory_hosts.jpg) -
   inventory hosts.yaml: 3 ноды с приватными IP,
   node-1 в kube_control_plane и etcd
 
-- [23-01_2_ansible_ping](img/23-01_2_ansible_ping.png) -
+- [23-01_2_ansible_ping](img/23-01_2_ansible_ping.jpg) -
   ansible all -m ping: 3 ноды SUCCESS, ping: pong
 
 - [23-01_2_cluster_recap](img/23-01_2_cluster_recap.png) -
@@ -119,3 +123,38 @@ S3-бакете.
   Secret KUBECONFIG_B64 в репо diploma-app (значение скрыто)
 
 
+## Этап 3. Тестовое приложение
+
+Задача этапа: собрать Docker-образ тестового приложения (nginx + статическая 
+страница), опубликовать его в DockerHub через CI и проверить, что образ отдаёт 
+страницу.
+
+Выполнено:
+
+1. Репозиторий diploma-app: index.html (статическая страница), nginx.conf 
+  (listen 80), Dockerfile (FROM nginx:stable-alpine, COPY nginx.conf и 
+  index.html в образ).
+2. Workflow .github/workflows/build.yml в diploma-app (запуск workflow_dispatch): 
+  сборка и публикация образа в DockerHub (build-push-action), тег 
+  ${{ secrets.DOCKERHUB_USERNAME }}/diploma-app:latest.
+   Креды DockerHub - Secrets DOCKERHUB_USERNAME, DOCKERHUB_TOKEN.
+3. Workflow отработал успешно, образ nmodonov/diploma-app:latest опубликован 
+  в DockerHub.
+4. Критерий "образ отдаёт страницу": docker на нодах отсутствует (в кластере 
+  containerd), поэтому проверка выполнена средствами кластера - тестовый под 
+  test-app запущен из образа nmodonov/diploma-app:latest (kubectl run, статус 
+  Running), на node-1 выполнен kubectl port-forward 8080:80, curl вернул 
+  страницу приложения.
+
+Скриншоты:
+
+- [23-01_3_app_page](img/23-01_3_app_page.png) -
+  curl через kubectl port-forward отдаёт страницу приложения
+  из образа nmodonov/diploma-app:latest
+
+- [23-01_3_workflow_run](img/23-01_3_workflow_run.png) -
+  GitHub Actions, run build-and-push: сборка и пуш образа,
+  Status: Success
+
+- [23-01_3_dockerhub_image](img/23-01_3_dockerhub_image.png) -
+  DockerHub: образ nmodonov/diploma-app, тег latest
