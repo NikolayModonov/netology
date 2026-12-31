@@ -51,16 +51,19 @@ S3-бакете.
 
 - terraform init, успешная инициализация backend S3
 
-![23-01_1_tf_init](img/23-01_1_tf_init.png)
+  ![23-01_1_tf_init](img/23-01_1_tf_init.png)
   
 
 - terraform apply, создано 7 ресурсов, outputs с IP нод
-![23-01_1_tf_apply](img/23-01_1_tf_apply.png)
+
+  ![23-01_1_tf_apply](img/23-01_1_tf_apply.png)
   
 
-- ![23-01_1_yc_resources](img/23-01_1_yc_resources.png) -
-  yc vpc subnet list и yc compute instance list -
-  подсети и три ВМ RUNNING в зонах a/e/d
+- yc vpc subnet list и yc compute instance list, подсети и три ВМ RUNNING 
+  в зонах a/e/d
+
+![23-01_1_yc_resources](img/23-01_1_yc_resources.png) -
+  
 
 - ![23-01_1_state_bucket](img/23-01_1_state_bucket.png) -
   diploma.tfstate в S3-бакете (state хранится в Яндекс Облаке)
