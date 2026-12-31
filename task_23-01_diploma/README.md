@@ -10,15 +10,8 @@
 3. [Тестовое приложение (nginx + Docker)](#этап-3-тестовое-приложение)
 4. [Мониторинг и деплой приложения (kube-prometheus-stack)](#этап-4-мониторинг-и-деплой-приложения-kube-prometheus-stack)
 5. [CI/CD (GitHub Actions)](#этап-5-cicd-github-actions)
+6. [Ссылки и ресурсы](#ссылки-и-ресурсы)
 
-
-Этапы:
-
-1. Облачная инфраструктура (Terraform)
-2. Kubernetes кластер (Kubespray + Ansible)
-3. Тестовое приложение (nginx + Docker)
-4. Мониторинг и деплой приложения (kube-prometheus-stack)
-5. CI/CD (GitHub Actions)
 
 Репозитории проекта:
 
@@ -194,6 +187,83 @@ S3-бакете.
 
 ## Этап 4. Мониторинг и деплой приложения kube-prometheus-stack
 
+Задача этапа: установить kube-prometheus-stack в кластер через helm, задеплоить 
+тестовое приложение (Deployment + Service), открыть Grafana и приложение 
+наружу через ingress-nginx, настроить CI/CD для Terraform в GitHub Actions 
+(plan на PR, apply при merge в main).
+
+Выполнено:
+
+1. В репо diploma-k8s записан Secret KUBECONFIG_B64 - kubeconfig кластера 
+  этапа 2. Секрет привязан к текущему кластеру и обновляется при каждом 
+  пересоздании.
+2. На node-1 добавлен helm repo prometheus-community, kube-prometheus-stack 
+  установлен в namespace monitoring (STATUS: deployed). Все поды Running: 
+  alertmanager, grafana, kube-state-metrics, operator, node-exporter x3, 
+  prometheus.
+3. Манифесты приложения app.yaml: Deployment diploma-app (2 реплики, образ 
+  nmodonov/diploma-app:latest из этапа 3) и Service diploma-app port 80. 
+  Поды Running на node-2 и node-3, эндпоинты :80 живые.
+4. Ingress-контроллер - ingress-nginx (hostNetwork, порт 80 воркеров), 
+  развёрнут Kubespray на этапе 2. Манифест ingress.yaml: diploma-ingress в 
+  default (path /app, rewrite-target /, backend diploma-app:80) и 
+  grafana-ingress в monitoring (path /grafana, backend 
+  kube-prometheus-stack-grafana:80).
+   Нюансы: namespace в metadata grafana-ingress обязателен - бэкенд ищется 
+  в namespace самого Ingress (без него 503); rewrite-target: / исправил 404 
+  у /app (nginx приложения раздаёт корень, а путь приходил как /app).
+5. Grafana настроена на работу по подпути /grafana: файл grafana-values.yaml 
+  (grafana.ini: server.domain, root_url http://%(domain)s/grafana, 
+  serve_from_sub_path true), helm upgrade -n monitoring --reuse-values -f, 
+  rollout прошёл успешно.
+6. Манифесты app.yaml, ingress.yaml, grafana-values.yaml запушены в репо 
+  diploma-k8s, ветка main.
+7. Критерий: из браузера открываются Grafana (страница логина, вход admin, 
+  дашборды Kubernetes) и приложение (страница Diploma App) - по IP воркера 
+  на порту 80 через ingress-nginx.
+8. CI/CD-terraform: в репо diploma-tf запушены в main main.tf, network.tf, 
+  vms.tf, variables.tf, outputs.tf, .gitignore; Secrets: YC_SA_KEY, 
+  YC_CLOUD_ID, YC_FOLDER_ID, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, 
+  TF_VAR_node_password, SSH_PUBLIC_KEY (YC_ZONE не секрет, прописан в 
+  workflow).
+9. Workflow .github/workflows/terraform.yml: push в main = apply, PR в 
+  main = plan. Провайдер yandex ставится через зеркало 
+  terraform-mirror.yandexcloud.net. По ходу исправлено: terraform_version 
+  поднята с 1.9.8 до 1.16.6 (use_lockfile в backend s3 появился в TF 1.10); 
+  публичный ssh-ключ создаётся на раннере из секрета SSH_PUBLIC_KEY 
+  (его читает vms.tf).
+10. Ран apply на push в main зелёный: init через зеркало прошёл (провайдер 
+  yandex-cloud/yandex v0.272.0), backend s3 с use_lockfile = true поднялся, 
+  apply прошёл.
+
+
+Не выполнено:
+
+1. Проверить ран plan на PR (PR ещё не создавался).
+2. Скриншоты пайплайна CI/CD-terraform: зелёный ран apply и PR с планом - 
+  нужны для закрытия этапа 4 и критерия этапа 5.
+
+Скриншоты:
+
+- Grafana, дашборд Kubernetes (kube-prometheus-stack)
+
+  ![23-01_4_grafana_dashboard](img/23-01_4_grafana_dashboard.png)
+
+- Страница приложения Diploma App через ingress-nginx
+
+  ![23-01_4_app_page](img/23-01_4_app_page.png)
+
 
 
 ## Этап 5. CI/CD (GitHub Actions)
+
+В процессе выполнения
+
+
+## Ссылки и ресурсы:
+
+- [diploma-k8s - манифесты и helm-чарты кластера](https://github.com/NikolayModonov/diploma-k8s)
+
+- [diploma-app - тестовое приложение и Dockerfile](https://github.com/NikolayModonov/diploma-app)
+
+- [diploma-tf - Terraform-инфраструктура](https://github.com/NikolayModonov/diploma-tf)
