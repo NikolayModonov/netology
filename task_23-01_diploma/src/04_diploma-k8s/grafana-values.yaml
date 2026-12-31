@@ -1,0 +1,6 @@
+grafana:
+  grafana.ini:
+    server:
+      domain: 89.169.143.173
+      root_url: http://%(domain)s/grafana
+      serve_from_sub_path: true
