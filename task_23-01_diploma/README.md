@@ -62,14 +62,18 @@ S3-бакете.
 - yc vpc subnet list и yc compute instance list, подсети и три ВМ RUNNING 
   в зонах a/e/d
 
-![23-01_1_yc_resources](img/23-01_1_yc_resources.png) -
+  ![23-01_1_yc_resources](img/23-01_1_yc_resources.png) 
   
 
-- ![23-01_1_state_bucket](img/23-01_1_state_bucket.png) -
-  diploma.tfstate в S3-бакете (state хранится в Яндекс Облаке)
+- diploma.tfstate в S3-бакете (state хранится в Яндекс Облаке)
 
-- ![23-01_1_tf_destroy](img/23-01_1_tf_destroy.png) -
-  terraform destroy, 7 ресурсов уничтожены без ручных шагов
+  ![23-01_1_state_bucket](img/23-01_1_state_bucket.png) 
+  
+
+- terraform destroy, 7 ресурсов уничтожены без ручных шагов
+
+  ![23-01_1_tf_destroy](img/23-01_1_tf_destroy.png) 
+  
 
 
 ## Этап 2. Kubernetes кластер
@@ -102,27 +106,40 @@ S3-бакете.
 
 Скриншоты:
 
-- ![23-01_2_inventory_hosts](img/23-01_2_inventory_hosts.jpg) -
-  inventory hosts.yaml: 3 ноды с приватными IP,
-  node-1 в kube_control_plane и etcd
+- inventory hosts.yaml: 3 ноды с приватными IP, node-1 в kube_control_plane и etcd
 
-- ![23-01_2_ansible_ping](img/23-01_2_ansible_ping.jpg) -
-  ansible all -m ping: 3 ноды SUCCESS, ping: pong
+  ![23-01_2_inventory_hosts](img/23-01_2_inventory_hosts.jpg) 
+  
 
-- ![23-01_2_cluster_recap](img/23-01_2_cluster_recap.png) -
-  PLAY RECAP cluster.yml: failed=0 unreachable=0 у всех нод
+- ansible all -m ping: 3 ноды SUCCESS, ping: pong
 
-- ![23-01_2_kubectl_nodes](img/23-01_2_kubectl_nodes.png) -
-  kubectl get nodes -o wide: 3 ноды Ready, v1.30.4, containerd
+  ![23-01_2_ansible_ping](img/23-01_2_ansible_ping.jpg) 
+  
 
-- ![23-01_2_kubectl_pods](img/23-01_2_kubectl_pods.png) -
-  kubectl get pods -A: все поды Running, CrashLoopBackOff нет
+- PLAY RECAP cluster.yml: failed=0 unreachable=0 у всех нод
 
-- ![23-01_2_secret_diploma-k8s](img/23-01_2_secret_diploma-k8s.png) -
-  Secret KUBECONFIG_B64 в репо diploma-k8s (значение скрыто)
+  ![23-01_2_cluster_recap](img/23-01_2_cluster_recap.png) 
+  
 
-- ![23-01_2_secret_diploma-app](img/23-01_2_secret_diploma-app.png) -
-  Secret KUBECONFIG_B64 в репо diploma-app (значение скрыто)
+- kubectl get nodes -o wide: 3 ноды Ready, v1.30.4, containerd
+
+  ![23-01_2_kubectl_nodes](img/23-01_2_kubectl_nodes.png) 
+  
+
+- kubectl get pods -A: все поды Running, CrashLoopBackOff нет
+
+  ![23-01_2_kubectl_pods](img/23-01_2_kubectl_pods.png) 
+  
+
+- Secret KUBECONFIG_B64 в репо diploma-k8s (значение скрыто)
+
+  ![23-01_2_secret_diploma-k8s](img/23-01_2_secret_diploma-k8s.png) 
+  
+
+- Secret KUBECONFIG_B64 в репо diploma-app (значение скрыто)
+
+  ![23-01_2_secret_diploma-app](img/23-01_2_secret_diploma-app.png) 
+  
 
 
 ## Этап 3. Тестовое приложение
@@ -150,13 +167,17 @@ S3-бакете.
 
 Скриншоты:
 
-- ![23-01_3_app_page](img/23-01_3_app_page.png) -
-  curl через kubectl port-forward отдаёт страницу приложения
-  из образа nmodonov/diploma-app:latest
+- curl через kubectl port-forward отдаёт страницу приложения из образа nmodonov/diploma-app:latest
 
-- ![23-01_3_workflow_run](img/23-01_3_workflow_run.png) -
-  GitHub Actions, run build-and-push: сборка и пуш образа,
-  Status: Success
+  ![23-01_3_app_page](img/23-01_3_app_page.png) 
+  
 
-- ![23-01_3_dockerhub_image](img/23-01_3_dockerhub_image.png) -
-  DockerHub: образ nmodonov/diploma-app, тег latest
+- GitHub Actions, run build-and-push: сборка и пуш образа, Status: Success
+
+  ![23-01_3_workflow_run](img/23-01_3_workflow_run.png) 
+  
+
+- DockerHub: образ nmodonov/diploma-app, тег latest
+
+  ![23-01_3_dockerhub_image](img/23-01_3_dockerhub_image.png) 
+  
