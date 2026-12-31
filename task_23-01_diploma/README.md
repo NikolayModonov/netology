@@ -54,8 +54,9 @@ S3-бакете.
 ![23-01_1_tf_init](img/23-01_1_tf_init.png)
   
 
-- ![23-01_1_tf_apply](img/23-01_1_tf_apply.png) -
-  terraform apply, создано 7 ресурсов, outputs с IP нод
+- terraform apply, создано 7 ресурсов, outputs с IP нод
+![23-01_1_tf_apply](img/23-01_1_tf_apply.png)
+  
 
 - ![23-01_1_yc_resources](img/23-01_1_yc_resources.png) -
   yc vpc subnet list и yc compute instance list -
